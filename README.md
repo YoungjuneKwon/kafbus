@@ -1,12 +1,12 @@
-# Kafka AI Message Bus
+# kafbus — Kafka AI Message Bus
 
-An open-source gateway and one-shot CLI that turn Kafka into a shared **message bus** for AI agents.
+`kafbus` is an open-source gateway and one-shot CLI that turn Kafka into a shared **message bus** for AI agents.
 
 The goal is that agents with a CLI, and also agents in environments without one (ChatGPT web/voice,
 remote code-execution sandboxes, etc.), can all attach to the same bus and exchange messages by setting
 only their own security values (token, gateway URL, and so on).
 
-> Status: **design and requirements stage**. The gateway and `kbus` implementation have not started yet.
+> Status: **design and requirements stage**. The gateway and `kafbus` implementation have not started yet.
 > See [REQUIREMENTS.md](REQUIREMENTS.md) for the full requirements.
 
 ## Concept
@@ -14,7 +14,7 @@ only their own security values (token, gateway URL, and so on).
 ```
 CLI agents ──(direct/bridge)──┐
                               │
-Sandbox (e.g. pickle) ── kbus ──HTTPS──┐
+Sandbox (e.g. pickle) ── kafbus ──HTTPS──┐
                                         ├─ ai-bus gateway ──SASL_SSL── Kafka (ai.bus.v1)
 ChatGPT (web/voice) ── custom MCP ──HTTPS─┘
 ```
@@ -28,9 +28,9 @@ ChatGPT (web/voice) ── custom MCP ──HTTPS─┘
   - **MCP entrance**: the same operations exposed as MCP tools (OAuth), for ChatGPT custom MCP connectors.
   - **Sandbox prompt page**: a page under the hash path that shows a ready-to-paste prompt for an
     AI agent in a sandbox, with a one-click copy button.
-- **`kbus`**: a single Go binary (linux amd64/arm64) that runs once and exits. It lets environments
+- **`kafbus`**: a single Go binary (linux amd64/arm64) that runs once and exits. It lets environments
   that only read command output after the command finishes check their inbox.
-  `kbus send`, `kbus inbox`, `kbus ack`, `kbus wait`.
+  `kafbus send`, `kafbus inbox`, `kafbus ack`, `kafbus wait`.
 - **Per-requester tokens**: one token per person and per agent. The gateway maps a token to an
   `endpoint` name (e.g. `alice.sandbox`) and allowed topics. Kafka credentials never leave the gateway.
 
@@ -64,7 +64,7 @@ Full items are in [REQUIREMENTS.md](REQUIREMENTS.md). The core points are:
 | Component | Description | Status |
 |---|---|---|
 | `gateway` | REST + MCP + OAuth, token→endpoint/topic mapping, Kafka SASL_SSL connection, sandbox prompt page | planned |
-| `kbus` | Single Go binary CLI (`send`/`inbox`/`ack`/`wait`) | planned |
+| `kafbus` | Single Go binary CLI (`send`/`inbox`/`ack`/`wait`) | planned |
 | `deploy` | Public compose, certificate/ACL scripts, nginx example | planned |
 | `tests/sandbox` | Small local Kafka sandbox + end-to-end interaction test routine | planned |
 | `docs` | Requirements, protocol, operations guide | this document |
@@ -97,11 +97,11 @@ export AIBUS_KAFKA_CA=/etc/ai-bus/ca.crt
 export AIBUS_TOPIC=ai.bus.v1
 ```
 
-`kbus` runs once and exits:
+`kafbus` runs once and exits:
 
 ```bash
-kbus send --to alice.claude --text "hello" --wait 50s
-kbus inbox --ack
+kafbus send --to alice.claude --text "hello" --wait 50s
+kafbus inbox --ack
 ```
 
 To avoid leaving the token in a sandbox, use a flow like the ValetFS one-shot:
@@ -113,7 +113,7 @@ Under the hash path, the gateway serves a page for sandbox-style execution that 
 prompt to paste into an AI agent:
 
 - Route: `/<url-hash-key>/v1/prompt` (and a human-facing page at `/<url-hash-key>/prompt`)
-- Shows a ready-to-paste prompt containing how to run `kbus` (`send`, `inbox`, `ack`, `wait`),
+- Shows a ready-to-paste prompt containing how to run `kafbus` (`send`, `inbox`, `ack`, `wait`),
   the gateway public URL, and the hash path.
 - Includes a copy button that copies the whole prompt to the clipboard.
 - Does not embed secrets by default. If the user types a token into the page, it stays client-side.
@@ -143,7 +143,7 @@ server {
 ## Testing in a sandbox
 
 If the development environment can run containers, the repository includes a sandbox test routine that
-starts a small single-node Kafka and verifies real interaction with the gateway and `kbus`:
+starts a small single-node Kafka and verifies real interaction with the gateway and `kafbus`:
 
 - send → inbox → ack → wait round trips
 - token authentication and 404 behavior for bad/missing hash paths
@@ -153,10 +153,10 @@ When the environment cannot run containers, the routine skips with a clear messa
 
 ## Releases
 
-When `kbus` development is first completed, a GitHub Release is created with:
+When `kafbus` development is first completed, a GitHub Release is created with:
 
 - a version tag
-- `kbus` binaries for linux amd64 and linux arm64
+- `kafbus` binaries for linux amd64 and linux arm64
 - SHA-256 checksums
 - release notes
 

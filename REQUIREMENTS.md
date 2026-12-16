@@ -1,6 +1,6 @@
 # Requirements (REQUIREMENTS)
 
-This document defines the requirements for the **Kafka AI Message Bus** (gateway + `kbus` CLI).
+This document defines the requirements for the **Kafka AI Message Bus** (gateway + `kafbus` CLI).
 Implementation and verification are judged against this document.
 
 ---
@@ -34,7 +34,7 @@ Implementation and verification are judged against this document.
 | **endpoint** | Logical address on the bus, e.g. `alice.claude`, `alice.sandbox` |
 | **requester token** | Secret token issued per person/agent, mapped to an endpoint and allowed topics |
 | **gateway** | Server exposing REST/MCP entrances and connecting to Kafka |
-| **`kbus`** | Single Go binary CLI calling the gateway REST API (working name; may be renamed) |
+| **`kafbus`** | Single Go binary CLI calling the gateway REST API |
 | **url-hash-key** | Hash key in the middle of the external path; a secondary filter against accidental access |
 | **token map** | Mapping from requester token to endpoint, allowed topics, and permissions |
 | **hash path** | External URL path of the form `/<url-hash-key>/...` |
@@ -53,7 +53,7 @@ Implementation and verification are judged against this document.
    - MCP entrance: same operations exposed as MCP tools
    - OAuth: for custom MCP connections (PKCE, dynamic client registration)
    - Token→endpoint/topic mapping, Kafka SASL_SSL connection, ACL-scope checks
-2. **`kbus` CLI**
+2. **`kafbus` CLI**
    - Single Go binary (linux amd64, linux arm64 and later)
    - One-shot commands that exit immediately (`send`, `inbox`, `ack`, `wait`)
 3. **Deployment examples**
@@ -68,7 +68,7 @@ Implementation and verification are judged against this document.
 ```
 CLI agents ──(direct/bridge)──┐
                               │
-Sandbox (e.g. pickle) ── kbus ──HTTPS──┐
+Sandbox (e.g. pickle) ── kafbus ──HTTPS──┐
                                         ├─ gateway ──SASL_SSL── Kafka (default ai.bus.v1)
 ChatGPT (web/voice) ── custom MCP ──HTTPS─┘
 ```
@@ -110,7 +110,7 @@ ChatGPT (web/voice) ── custom MCP ──HTTPS─┘
     - Human-facing HTML page: `/<url-hash-key>/prompt`
     - JSON/text form if needed: `/<url-hash-key>/v1/prompt`
   - **GW-REST-7.2**: The prompt shown on the page must be sufficient for the sandbox agent to use
-    the bus: it includes how to obtain/run `kbus`, `send`/`inbox`/`ack`/`wait` usage, the gateway
+    the bus: it includes how to obtain/run `kafbus`, `send`/`inbox`/`ack`/`wait` usage, the gateway
     public URL, the hash path, and the caller's endpoint. Token handling must be described without
     embedding a secret by default.
   - **GW-REST-7.3**: The page includes a one-click **copy** button that copies the full prompt to the
@@ -158,26 +158,26 @@ ChatGPT (web/voice) ── custom MCP ──HTTPS─┘
 
 ---
 
-## 5. `kbus` CLI Requirements (KBUS)
+## 5. `kafbus` CLI Requirements (KAFBUS)
 
-- **KBUS-1**: Built as a single static Go binary; linux amd64 and linux arm64 are provided.
-- **KBUS-2**: Must be a **one-shot command that runs and exits immediately**. It must not assume a
+- **KAFBUS-1**: Built as a single static Go binary; linux amd64 and linux arm64 are provided.
+- **KAFBUS-2**: Must be a **one-shot command that runs and exits immediately**. It must not assume a
   resident daemon or a permanently attached receiver.
-  - `kbus send --to <endpoint> [--text ...] [--kind ...] [--thread ...] [--wait 50s]`
-  - `kbus inbox [--ack] [--json]`
-  - `kbus ack --ids ...` / `kbus ack --all`
-  - `kbus wait [--timeout 50s]`
-- **KBUS-3**: `send --wait` and `wait` have an upper bound and always finish.
-- **KBUS-4**: The message format must match the gateway and `ai_bus.py`.
-- **KBUS-5**: Receive positions are remembered by gateway offsets per endpoint. `kbus` must work
+  - `kafbus send --to <endpoint> [--text ...] [--kind ...] [--thread ...] [--wait 50s]`
+  - `kafbus inbox [--ack] [--json]`
+  - `kafbus ack --ids ...` / `kafbus ack --all`
+  - `kafbus wait [--timeout 50s]`
+- **KAFBUS-3**: `send --wait` and `wait` have an upper bound and always finish.
+- **KAFBUS-4**: The message format must match the gateway and `ai_bus.py`.
+- **KAFBUS-5**: Receive positions are remembered by gateway offsets per endpoint. `kafbus` must work
   without local state.
-- **KBUS-6**: Support a flow that does not leave the token in a sandbox, e.g. ValetFS one-shot:
+- **KAFBUS-6**: Support a flow that does not leave the token in a sandbox, e.g. ValetFS one-shot:
   "get an approval link first → approve → run". Pass tokens only via CLI arguments/environment and do
   not write them to files.
-- **KBUS-7**: Every setting can be given via both CLI flag and environment variable (Section 9).
-- **KBUS-8**: Separate machine-readable JSON output (or explicit `--json`) from human-readable summaries.
-- **KBUS-9**: Exit codes distinguish success, authentication failure, network failure, and timeout.
-- **KBUS-10**: When `kbus` development is first completed, create a GitHub Release with a version tag,
+- **KAFBUS-7**: Every setting can be given via both CLI flag and environment variable (Section 9).
+- **KAFBUS-8**: Separate machine-readable JSON output (or explicit `--json`) from human-readable summaries.
+- **KAFBUS-9**: Exit codes distinguish success, authentication failure, network failure, and timeout.
+- **KAFBUS-10**: When `kafbus` development is first completed, create a GitHub Release with a version tag,
   binaries for linux amd64 and arm64, SHA-256 checksums, and release notes. The repository includes
   the release procedure/script.
 
@@ -225,7 +225,7 @@ ChatGPT (web/voice) ── custom MCP ──HTTPS─┘
 - **OSS-2**: The public repository contains no real hostnames, tailnet names, IPs, domains, endpoint
   lists, tokens, certificates, or passwords. All examples use placeholders.
 - **OSS-3**: Public distribution materials include:
-  - gateway and `kbus` code and build scripts
+  - gateway and `kafbus` code and build scripts
   - Kafka compose template, certificate/SCRAM/ACL scripts, message format spec, generic runbook
   - token map example, nginx example, sandbox prompt/instructions example
   - sandbox Kafka test routine
@@ -252,7 +252,7 @@ ChatGPT (web/voice) ── custom MCP ──HTTPS─┘
 - **CONFIG-1**: **Every configuration item must be settable via both environment variable and CLI flag.**
   No item may exist on only one side.
 - **CONFIG-2**: Precedence is **CLI flag > environment variable > default**.
-- **CONFIG-3**: Environment variable names use component prefixes (`AIBUS_*` gateway, `KBUS_*` CLI).
+- **CONFIG-3**: Environment variable names use component prefixes (`AIBUS_*` gateway, `KAFBUS_*` CLI).
   CLI flags use `--kebab-case` matching names.
 - **CONFIG-4**: Secrets (tokens, Kafka password, url-hash-key, OAuth client secrets, etc.) must support
   `--flag value`, `--flag=value`, environment variable, and "read from file/vault" options. Prefer the
@@ -262,12 +262,12 @@ ChatGPT (web/voice) ── custom MCP ──HTTPS─┘
 - **CONFIG-6**: The implementation must provide at least the following items via both environment
   variable and CLI (example names).
 
-| Item | Gateway env | Gateway CLI | kbus env | kbus CLI |
+| Item | Gateway env | Gateway CLI | kafbus env | kafbus CLI |
 |---|---|---|---|---|
 | Listen address | `AIBUS_LISTEN` | `--listen` | - | - |
-| URL hash key | `AIBUS_URL_HASH_KEY` | `--url-hash-key` | `KBUS_URL_HASH_KEY` | `--url-hash-key` |
-| Gateway URL | - | - | `KBUS_GATEWAY_URL` | `--gateway-url` |
-| Requester token | - | - | `KBUS_TOKEN` | `--token` |
+| URL hash key | `AIBUS_URL_HASH_KEY` | `--url-hash-key` | `KAFBUS_URL_HASH_KEY` | `--url-hash-key` |
+| Gateway URL | - | - | `KAFBUS_GATEWAY_URL` | `--gateway-url` |
+| Requester token | - | - | `KAFBUS_TOKEN` | `--token` |
 | Token map file | `AIBUS_TOKEN_MAP` | `--token-map` | - | - |
 | Kafka bootstrap | `AIBUS_KAFKA_BOOTSTRAP` | `--kafka-bootstrap` | - | - |
 | Kafka username | `AIBUS_KAFKA_USERNAME` | `--kafka-username` | - | - |
@@ -277,13 +277,13 @@ ChatGPT (web/voice) ── custom MCP ──HTTPS─┘
 | Topic pattern | `AIBUS_TOPIC_PATTERN` | `--topic-pattern` | - | - |
 | Trusted proxies | `AIBUS_TRUSTED_PROXIES` | `--trusted-proxies` | - | - |
 | Base path | `AIBUS_BASE_PATH` | `--base-path` | - | - |
-| Wait max | `AIBUS_WAIT_MAX` | `--wait-max` | `KBUS_WAIT_MAX` | `--wait-max` |
+| Wait max | `AIBUS_WAIT_MAX` | `--wait-max` | `KAFBUS_WAIT_MAX` | `--wait-max` |
 | Max body bytes | `AIBUS_MAX_BODY_BYTES` | `--max-body-bytes` | - | - |
 | Public URL | `AIBUS_PUBLIC_URL` | `--public-url` | - | - |
 | MCP enabled | `AIBUS_MCP_ENABLED` | `--mcp-enabled` | - | - |
 | Prompt page enabled | `AIBUS_PROMPT_PAGE_ENABLED` | `--prompt-page-enabled` | - | - |
 | TLS cert/key | `AIBUS_TLS_CERT`/`AIBUS_TLS_KEY` | `--tls-cert`/`--tls-key` | - | - |
-| Log level | `AIBUS_LOG_LEVEL` | `--log-level` | `KBUS_LOG_LEVEL` | `--log-level` |
+| Log level | `AIBUS_LOG_LEVEL` | `--log-level` | `KAFBUS_LOG_LEVEL` | `--log-level` |
 
 (If implementation adds items, update this table.)
 
@@ -295,16 +295,16 @@ ChatGPT (web/voice) ── custom MCP ──HTTPS─┘
   and a documented command to run it.
 - **TEST-2**: If the development environment can handle it (container runtime and enough resources),
   the routine starts a **small single-node Kafka sandbox** (KRaft, local only, disposable) and verifies
-  actual interaction with the gateway and `kbus`.
+  actual interaction with the gateway and `kafbus`.
 - **TEST-3**: When the environment cannot run containers, the routine must skip with a clear message
   and a non-confusing exit status (not silently pass tests that did not run).
 - **TEST-4**: The sandbox integration test covers at least:
-  - `send` → `inbox` → `ack` → `wait` round trips through the gateway and `kbus`
+  - `send` → `inbox` → `ack` → `wait` round trips through the gateway and `kafbus`
   - 401/403 on missing/wrong tokens
   - identical 404 for root, missing hash path, wrong hash path
   - sandbox prompt page returns a copyable prompt with expected content and no secrets
   - reverse proxy headers (`X-Forwarded-*`) and base path behavior
-  - one-shot behavior of `kbus` (process exits, output is readable at the end)
+  - one-shot behavior of `kafbus` (process exits, output is readable at the end)
 - **TEST-5**: The sandbox test never touches a real Kafka cluster and uses only placeholder/local
   values and freshly generated credentials.
 
@@ -329,11 +329,11 @@ ChatGPT (web/voice) ── custom MCP ──HTTPS─┘
 2. A call without a token or with a wrong token returns 401/403.
 3. `/`, paths without the hash key, and paths with a wrong hash key all return the same 404.
 4. Even on the correct hash path, a request without a token fails authentication.
-5. REST works at `/<key>/v1/...` and `kbus` completes a `send`/`inbox` round trip through that path.
+5. REST works at `/<key>/v1/...` and `kafbus` completes a `send`/`inbox` round trip through that path.
 6. Behind an nginx reverse proxy, `X-Forwarded-*` and base-path settings work correctly, and direct
    access is handled per the trusted-proxy policy.
 7. Each configuration item works via environment variable only and via CLI flag only.
-8. `kbus` exits after one run, and a sandbox that reads output at the end obtains the `inbox` result.
+8. `kafbus` exits after one run, and a sandbox that reads output at the end obtains the `inbox` result.
 9. The repository contains no secrets or real hostnames/IPs; tokens and hash key can be rotated.
 10. The MCP entrance connects via OAuth and performs `send`/`inbox` as the endpoint in the same token map.
 11. The sandbox prompt page at `/<url-hash-key>/prompt` displays a copyable sandbox prompt with a copy
@@ -342,14 +342,13 @@ ChatGPT (web/voice) ── custom MCP ──HTTPS─┘
 13. The repository root has an MIT `LICENSE` file.
 14. The sandbox test routine runs (or clearly skips when containers are unavailable) and verifies
     end-to-end interaction with a small local Kafka sandbox.
-15. When `kbus` development is first completed, a GitHub Release is created with tag, linux amd64/arm64
+15. When `kafbus` development is first completed, a GitHub Release is created with tag, linux amd64/arm64
     binaries, checksums, and release notes.
 
 ---
 
 ## 13. Open Items
 
-- Final CLI/repository name (see naming discussion; `kbus` collides with an old Linux KBUS kernel module)
 - Public domain/address
-- Repository name and Go module path
+- Go module path (repository name is `kafbus`)
 - Whether additional entrances such as direct tsnet access are needed later
