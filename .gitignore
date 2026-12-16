@@ -1,0 +1,16 @@
+# build output
+/bin/
+/dist/
+
+# local secrets and configuration
+*.key
+*.pem
+*tokens.json
+!deploy/tokens.json.example
+url-hash-key
+kafka-password
+.env
+
+# editor and OS noise
+.DS_Store
+*.swp

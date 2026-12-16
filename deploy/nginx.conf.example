@@ -1,0 +1,71 @@
+# nginx reverse proxy in front of ai-bus-gateway.
+#
+# The gateway itself binds to loopback and speaks plain HTTP; nginx terminates
+# TLS and forwards every request unchanged, so the hash path arrives intact.
+# Copy this file, replace the placeholders and include it from http{} or a
+# server block.
+#
+# Long waits: a "wait" call may block for AIBUS_WAIT_MAX (default 60s), so the
+# proxy read timeout must be comfortably larger than that value.
+#
+# For an MCP connector, keep proxy_buffering off so streamed answers are not
+# held back.
+
+upstream ai_bus_gateway {
+    server 127.0.0.1:8080;
+    keepalive 16;
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name bus.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/bus.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/bus.example.com/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_ciphers         HIGH:!aNULL:!MD5;
+
+    # No access logs by default: request paths contain the hash key. Enable
+    # them only if your log storage is trusted.
+    access_log off;
+
+    client_max_body_size 2m;
+    client_body_timeout  30s;
+
+    location / {
+        proxy_pass http://ai_bus_gateway;
+        proxy_http_version 1.1;
+
+        proxy_set_header Host              $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host  $host;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+
+        # Uncomment when the gateway is mounted under a path prefix such as
+        # /bus and nginx strips it before forwarding.
+        # proxy_set_header X-Forwarded-Prefix /bus;
+
+        proxy_connect_timeout 10s;
+        proxy_send_timeout    120s;
+        proxy_read_timeout    120s;
+        proxy_buffering       off;
+    }
+
+    # Optional: expose the gateway under a path prefix without rewriting it at
+    # the proxy. In that case run the gateway with --base-path /bus instead of
+    # setting X-Forwarded-Prefix.
+    # location /bus/ {
+    #     proxy_pass http://ai_bus_gateway/bus/;
+    #     proxy_http_version 1.1;
+    #     proxy_set_header Host              $host;
+    #     proxy_set_header X-Forwarded-Proto $scheme;
+    #     proxy_set_header X-Forwarded-Host  $host;
+    #     proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+    #     proxy_read_timeout 120s;
+    # }
+
+    # Never serve anything else from this host: the gateway answers 404 for
+    # every path outside the hash path, and so should the proxy.
+    location = /favicon.ico { return 404; }
+}

@@ -265,27 +265,47 @@ ChatGPT (web/voice) ── custom MCP ──HTTPS─┘
 | Item | Gateway env | Gateway CLI | kafbus env | kafbus CLI |
 |---|---|---|---|---|
 | Listen address | `AIBUS_LISTEN` | `--listen` | - | - |
-| URL hash key | `AIBUS_URL_HASH_KEY` | `--url-hash-key` | `KAFBUS_URL_HASH_KEY` | `--url-hash-key` |
+| URL hash key | `AIBUS_URL_HASH_KEY` (or `AIBUS_URL_HASH_KEY_FILE`) | `--url-hash-key` (or `-file`) | `KAFBUS_URL_HASH_KEY` (or `KAFBUS_URL_HASH_KEY_FILE`) | `--url-hash-key` (or `-file`) |
 | Gateway URL | - | - | `KAFBUS_GATEWAY_URL` | `--gateway-url` |
-| Requester token | - | - | `KAFBUS_TOKEN` | `--token` |
+| Requester token | - | - | `KAFBUS_TOKEN` (or `KAFBUS_TOKEN_FILE`) | `--token` (or `-file`) |
 | Token map file | `AIBUS_TOKEN_MAP` | `--token-map` | - | - |
+| Token map inline | `AIBUS_TOKEN_MAP_INLINE` | `--token-map-inline` | - | - |
 | Kafka bootstrap | `AIBUS_KAFKA_BOOTSTRAP` | `--kafka-bootstrap` | - | - |
 | Kafka username | `AIBUS_KAFKA_USERNAME` | `--kafka-username` | - | - |
-| Kafka password | `AIBUS_KAFKA_PASSWORD` | `--kafka-password` | - | - |
+| Kafka password | `AIBUS_KAFKA_PASSWORD` (or `_FILE`) | `--kafka-password` (or `-file`) | - | - |
 | Kafka CA | `AIBUS_KAFKA_CA` | `--kafka-ca` | - | - |
+| Kafka client certificate | `AIBUS_KAFKA_TLS_CERT` | `--kafka-tls-cert` | - | - |
+| Kafka client key | `AIBUS_KAFKA_TLS_KEY` (or `_FILE`) | `--kafka-tls-key` (or `-file`) | - | - |
+| Kafka SASL mechanism | `AIBUS_KAFKA_SASL_MECHANISM` | `--kafka-sasl-mechanism` | - | - |
+| Kafka start position | `AIBUS_KAFKA_START_OFFSET` | `--kafka-start-offset` | - | - |
 | Topic | `AIBUS_TOPIC` | `--topic` | - | - |
 | Topic pattern | `AIBUS_TOPIC_PATTERN` | `--topic-pattern` | - | - |
+| Consumer group prefix | `AIBUS_CONSUMER_GROUP_PREFIX` | `--consumer-group-prefix` | - | - |
 | Trusted proxies | `AIBUS_TRUSTED_PROXIES` | `--trusted-proxies` | - | - |
 | Base path | `AIBUS_BASE_PATH` | `--base-path` | - | - |
 | Wait max | `AIBUS_WAIT_MAX` | `--wait-max` | `KAFBUS_WAIT_MAX` | `--wait-max` |
+| Wait default | `AIBUS_WAIT_DEFAULT` | `--wait-default` | - | - |
 | Max body bytes | `AIBUS_MAX_BODY_BYTES` | `--max-body-bytes` | - | - |
+| Max message bytes | `AIBUS_MAX_MESSAGE_BYTES` | `--max-message-bytes` | - | - |
+| Max messages per call | `AIBUS_MAX_MESSAGES` | `--max-messages` | - | - |
+| Inbox poll window | `AIBUS_INBOX_POLL_WINDOW` | `--inbox-poll-window` | - | - |
+| Rate limit (per token) | `AIBUS_RATE_LIMIT_RPS` | `--rate-limit-rps` | - | - |
 | Public URL | `AIBUS_PUBLIC_URL` | `--public-url` | - | - |
 | MCP enabled | `AIBUS_MCP_ENABLED` | `--mcp-enabled` | - | - |
 | Prompt page enabled | `AIBUS_PROMPT_PAGE_ENABLED` | `--prompt-page-enabled` | - | - |
 | TLS cert/key | `AIBUS_TLS_CERT`/`AIBUS_TLS_KEY` | `--tls-cert`/`--tls-key` | - | - |
 | Log level | `AIBUS_LOG_LEVEL` | `--log-level` | `KAFBUS_LOG_LEVEL` | `--log-level` |
+| Log format | `AIBUS_LOG_FORMAT` | `--log-format` | - | - |
+| OAuth access token TTL | `AIBUS_OAUTH_ACCESS_TOKEN_TTL` | `--oauth-access-token-ttl` | - | - |
+| OAuth refresh token TTL | `AIBUS_OAUTH_REFRESH_TOKEN_TTL` | `--oauth-refresh-token-ttl` | - | - |
+| OAuth code TTL | `AIBUS_OAUTH_CODE_TTL` | `--oauth-code-ttl` | - | - |
+| Shutdown budget | `AIBUS_SHUTDOWN_TIMEOUT` | `--shutdown-timeout` | - | - |
+| HTTP timeout | - | - | `KAFBUS_HTTP_TIMEOUT` | `--http-timeout` |
+| JSON output | - | - | `KAFBUS_JSON` | `--json` |
 
-(If implementation adds items, update this table.)
+The table was extended during implementation: every item the code reads appears here. Secret
+settings (hash key, tokens, passwords, TLS keys) support the `-file` companion flag and the
+`_FILE` environment variable, and `--flag value` / `--flag=value` both work.
 
 ---
 

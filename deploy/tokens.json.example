@@ -1,0 +1,20 @@
+{
+  "_comment": "Example token map. Every value here is a placeholder. Generate real tokens with: openssl rand -base64 36 | tr -d '=+/' ; then replace them. Never commit the real file.",
+  "version": 1,
+  "tokens": [
+    {
+      "token": "REPLACE_WITH_TOKEN_FOR_ALICE_CLAUDE",
+      "endpoint": "alice.claude",
+      "allowed_topics": ["ai.bus.*"],
+      "allowed_actions": ["publish", "receive", "broadcast"],
+      "note": "Alice, desktop agent"
+    },
+    {
+      "token": "REPLACE_WITH_TOKEN_FOR_ALICE_SANDBOX",
+      "endpoint": "alice.sandbox",
+      "allowed_topics": ["ai.bus.v1"],
+      "allowed_actions": ["publish", "receive"],
+      "note": "Alice, sandbox agent; rotate often"
+    }
+  ]
+}
