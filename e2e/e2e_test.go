@@ -976,6 +976,31 @@ func TestCLI(t *testing.T) {
 		t.Fatalf("inbox with hash key file = %q", out)
 	}
 
+	// a flag wins over the environment: a broken --gateway-url must be used
+	cmd = exec.Command(binaryPath, "inbox", "--gateway-url", "http://127.0.0.1:1")
+	cmd.Env = append(os.Environ(), base...)
+	cmd.Env = append(cmd.Env, "KAFBUS_TOKEN="+bobTok)
+	if err := cmd.Run(); err != nil {
+		var exitErr *exec.ExitError
+		if !errorsAs(err, &exitErr) || exitErr.ExitCode() != 3 {
+			t.Fatalf("flag did not win over the environment: %v", err)
+		}
+	} else {
+		t.Fatalf("flag did not win over the environment")
+	}
+
+	// a flag file and an environment file both work for the token
+	tokenFile := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(tokenFile, []byte(bobTok), 0o600); err != nil {
+		t.Fatalf("write token file: %v", err)
+	}
+	cmd = exec.Command(binaryPath, "inbox", "--json")
+	cmd.Env = append(os.Environ(), "KAFBUS_GATEWAY_URL="+env.srv.URL,
+		"KAFBUS_URL_HASH_KEY="+hashKey, "KAFBUS_TOKEN_FILE="+tokenFile)
+	if out, err := cmd.Output(); err != nil || !strings.Contains(string(out), "messages") {
+		t.Fatalf("token file: %v %q", err, out)
+	}
+
 	// the token is never written to disk by the CLI
 	if strings.Contains(env.logs.String(), aliceTok) {
 		t.Fatalf("gateway logs contain a token")
