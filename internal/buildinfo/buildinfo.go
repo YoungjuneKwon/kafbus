@@ -2,7 +2,10 @@
 // time with -ldflags.
 package buildinfo
 
-import "strings"
+import (
+	"runtime/debug"
+	"strings"
+)
 
 // Values set by the build.
 var (
@@ -13,6 +16,24 @@ var (
 	// Date is the build date in RFC 3339.
 	Date = "unknown"
 )
+
+// A binary built with "go install module@version" has no -ldflags values. The go
+// command records the module version instead.
+func init() {
+	if Version != "dev" {
+		return
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok {
+		Version = moduleVersion(bi.Main.Version)
+	}
+}
+
+func moduleVersion(v string) string {
+	if v == "" || v == "(devel)" {
+		return "dev"
+	}
+	return v
+}
 
 // String returns a one-line version description.
 func String() string {

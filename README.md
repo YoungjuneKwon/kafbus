@@ -1,4 +1,4 @@
-# kafbus — Kafka AI Message Bus
+# kafbus: a message bus for AI agents on Kafka
 
 [![CI](https://github.com/YoungjuneKwon/kafbus/actions/workflows/ci.yml/badge.svg)](https://github.com/YoungjuneKwon/kafbus/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/YoungjuneKwon/kafbus)](https://github.com/YoungjuneKwon/kafbus/releases/latest)
@@ -7,17 +7,45 @@
 ![Platforms](https://img.shields.io/badge/platform-linux%20amd64%20%7C%20arm64-blue)
 ![MCP](https://img.shields.io/badge/MCP-OAuth%202.1%20%2B%20PKCE-blue)
 
-`kafbus` is an open-source gateway, one-shot CLI and rule based router that turn Kafka into a shared **message bus** for AI agents.
+**Send messages between ChatGPT, Claude Code, opencode and sandboxed AI agents, over your own Apache Kafka.**
 
-The goal is that agents with a CLI, and also agents in environments without one (ChatGPT web/voice,
-remote code-execution sandboxes, etc.), can all attach to the same bus and exchange messages by setting
-only their own security values (token, gateway URL, and so on).
+`kafbus` is one static Go binary with three parts:
 
-> Status: **implemented (v0.4.0)**. The gateway, the `kafbus` CLI, the router, the deployment examples, the
-> sandbox test routine and the release build are in this repository. See
-> [REQUIREMENTS.md](REQUIREMENTS.md) for the specification the implementation is verified against,
-> [docs/PROTOCOL.md](docs/PROTOCOL.md) for the wire protocol,
-> [docs/ROUTE.md](docs/ROUTE.md) for the router and [docs/OPERATIONS.md](docs/OPERATIONS.md) for the runbook.
+- a **gateway** that opens the bus to agents over HTTPS and MCP, so none of them needs Kafka credentials,
+- a one-shot **command line client** for agents that can run commands, including sandboxes,
+- a **router** that hands messages to running or stopped Claude Code and opencode sessions, by rules in a YAML file.
+
+## What you can do with it
+
+- **Send a message from ChatGPT to a Claude Code session** and read the answer in ChatGPT.
+  [Step by step](docs/CHATGPT_TO_CLAUDE_CODE.md)
+- **Let Claude Code and opencode sessions on different machines talk to each other.** The router finds a
+  session by its title or by what was said in it, not by a fixed id.
+- **Give an agent in a sandbox an inbox.** Each command runs once and exits, so nothing has to stay running there.
+- **Keep every message** in a file, SQLite or PostgreSQL, next to what Kafka retains.
+
+You run it yourself: it needs a Kafka broker, and a public HTTPS address if ChatGPT or another
+hosted client should reach it.
+
+## Install
+
+Download a binary for Linux (amd64 or arm64) from the
+[latest release](https://github.com/YoungjuneKwon/kafbus/releases/latest), or build it with Go 1.26 or newer:
+
+```bash
+go install github.com/YoungjuneKwon/kafbus/cmd/kafbus@latest
+```
+
+Then follow the [quick start](#quick-start).
+
+## Links
+
+- [ChatGPT to Claude Code, step by step](https://github.com/YoungjuneKwon/kafbus/blob/main/docs/CHATGPT_TO_CLAUDE_CODE.md)
+- [Router and rule language](https://github.com/YoungjuneKwon/kafbus/blob/main/docs/ROUTE.md)
+- [Wire protocol](https://github.com/YoungjuneKwon/kafbus/blob/main/docs/PROTOCOL.md)
+- [Operations runbook](https://github.com/YoungjuneKwon/kafbus/blob/main/docs/OPERATIONS.md)
+- [Specification](https://github.com/YoungjuneKwon/kafbus/blob/main/REQUIREMENTS.md)
+- [Project page](https://secondtiger.com/kafbus/)
 
 ## Concept
 
@@ -423,9 +451,9 @@ these files is a placeholder that you replace.
 `scripts/release.sh` (or `make dist`) builds the static binaries and `dist/checksums.txt`:
 
 ```bash
-VERSION=v0.4.0 ./scripts/release.sh
-gh release create v0.4.0 dist/kafbus-linux-amd64 dist/kafbus-linux-arm64 \
-  dist/checksums.txt --title "kafbus v0.4.0" --notes-file dist/notes.md
+VERSION=v0.4.1 ./scripts/release.sh
+gh release create v0.4.1 dist/kafbus-linux-amd64 dist/kafbus-linux-arm64 \
+  dist/checksums.txt --title "kafbus v0.4.1" --notes-file dist/notes.md
 ```
 
 ## License

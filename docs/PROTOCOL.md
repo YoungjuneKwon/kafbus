@@ -200,7 +200,7 @@ with nothing to deliver.
 
 ```json
 {"ok": true, "status": "ok", "endpoint": "bob.sandbox", "topic": "kafbus.v1",
- "bus": "ok", "version": "v0.4.0", "time": "2026-01-01T00:00:00Z"}
+ "bus": "ok", "version": "v0.4.1", "time": "2026-01-01T00:00:00Z"}
 ```
 
 `503` with `"status": "degraded"` when the broker does not answer.
@@ -213,7 +213,7 @@ form returns:
 ```json
 {"ok": true, "endpoint": "bob.sandbox", "base_url": "https://bus.example.com",
  "hash_path": "https://bus.example.com/<hash>", "topic": "kafbus.v1",
- "wait_max": "60s", "prompt": "…", "version": "v0.4.0"}
+ "wait_max": "60s", "prompt": "…", "version": "v0.4.1"}
 ```
 
 `?format=text` or `Accept: text/plain` returns the prompt as plain text. Both are `Cache-Control:
