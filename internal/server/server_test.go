@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -429,6 +430,32 @@ func TestOAuthEndpointsRequireKnownClient(t *testing.T) {
 	rec = request(t, s, http.MethodPost, "/"+testHash+"/oauth/register", "", []byte(`{"redirect_uris":[]}`))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("registration without redirect = %d", rec.Code)
+	}
+}
+
+func TestOAuthAuthorizePageAllowsExternalRedirect(t *testing.T) {
+	s := newTestServer(t, nil, nil)
+	client, err := s.oauth.RegisterClient(auth.ClientRegistration{
+		RedirectURIs:            []string{"https://client.example.com/callback"},
+		GrantTypes:              []string{"authorization_code"},
+		TokenEndpointAuthMethod: "none",
+	})
+	if err != nil {
+		t.Fatalf("register client: %v", err)
+	}
+	query := url.Values{
+		"response_type":         {"code"},
+		"client_id":             {client.ID},
+		"redirect_uri":          {"https://client.example.com/callback"},
+		"code_challenge":        {"challenge"},
+		"code_challenge_method": {"S256"},
+	}
+	rec := request(t, s, http.MethodGet, "/"+testHash+"/oauth/authorize?"+query.Encode(), "", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("authorize page = %d %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Header().Get("Content-Security-Policy"), "form-action") {
+		t.Fatalf("authorize CSP blocks redirect to client: %q", rec.Header().Get("Content-Security-Policy"))
 	}
 }
 

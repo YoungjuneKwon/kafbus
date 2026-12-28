@@ -11,6 +11,14 @@ with the source of each dependency.
 | `github.com/twmb/franz-go/pkg/kfake` | build pinned | BSD-3-Clause | in-process Kafka broker for the end-to-end tests |
 | `github.com/klauspost/compress` | v1.20.5 | BSD-3-Clause | compression codecs used by the client |
 | `github.com/pierrec/lz4/v4` | v4.1.34 | BSD-3-Clause | lz4 codec used by the client |
+| `modernc.org/sqlite` | v1.64.0 | BSD-3-Clause (SQLite itself is public domain) | router ledger and `db` action |
+| `modernc.org/libc`, `modernc.org/mathutil`, `modernc.org/memory` | v1.80.1, v1.7.1, v1.12.1 | BSD-3-Clause | used by `modernc.org/sqlite` |
+| `github.com/remyoudompheng/bigfft` | pinned | BSD-3-Clause | used by `modernc.org/mathutil` |
+| `golang.org/x/sys` | v0.49.0 | BSD-3-Clause | used by `modernc.org/sqlite` |
+| `github.com/google/uuid` | v1.6.0 | BSD-3-Clause | used by `modernc.org/libc` |
+| `github.com/dustin/go-humanize` | v1.1.0 | MIT | used by `modernc.org/libc` |
+| `github.com/lib/pq` | v1.12.3 | MIT | PostgreSQL driver of the `db` action |
+| `go.yaml.in/yaml/v3` | v3.0.6 | MIT and Apache-2.0 | router rule files |
 | `golang.org/x/crypto` | v0.51.0 | BSD-3-Clause | SCRAM/plain SASL support (indirect) |
 
 The standard library is covered by the Go license.

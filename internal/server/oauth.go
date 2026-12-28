@@ -234,7 +234,7 @@ func (s *Server) writeAuthorizePage(w http.ResponseWriter, status int, data auth
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Content-Security-Policy",
-		"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'")
+		"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'")
 	w.WriteHeader(status)
 	_ = authorizePageHTML.Execute(w, data)
 }

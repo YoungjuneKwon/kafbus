@@ -6,7 +6,7 @@ The goal is that agents with a CLI, and also agents in environments without one 
 remote code-execution sandboxes, etc.), can all attach to the same bus and exchange messages by setting
 only their own security values (token, gateway URL, and so on).
 
-> Status: **implemented (v0.1.0)**. The gateway, the `kafbus` CLI, the deployment examples, the
+> Status: **implemented (v0.2.1)**. The gateway, the `kafbus` CLI, the deployment examples, the
 > sandbox test routine and the release build are in this repository. See
 > [REQUIREMENTS.md](REQUIREMENTS.md) for the specification the implementation is verified against,
 > [docs/PROTOCOL.md](docs/PROTOCOL.md) for the wire protocol and
@@ -108,6 +108,12 @@ export KAFBUS_TOKEN="<the alice.claude token>"
 
 `kafbus` runs once and exits; it keeps no local state and never writes the token to disk. Pass the
 token through `KAFBUS_TOKEN` or `--token-file` so it does not linger in the process list.
+
+### 5. Hand messages to AI sessions
+
+`kafbus route run` stays resident and applies a rule file: deliver to a Claude Code or opencode
+session found by title or keywords, answer on the bus, append to a file, store in a database.
+Rules are reloaded without a restart. See [docs/ROUTE.md](docs/ROUTE.md).
 
 ## REST API
 
@@ -299,9 +305,9 @@ these files is a placeholder that you replace.
 
 ```bash
 VERSION=v0.1.0 ./scripts/release.sh
-gh release create v0.1.0 dist/kafbus-linux-amd64 dist/kafbus-linux-arm64 \
+gh release create v0.2.1 dist/kafbus-linux-amd64 dist/kafbus-linux-arm64 \
   dist/ai-bus-gateway-linux-amd64 dist/ai-bus-gateway-linux-arm64 \
-  dist/checksums.txt --title "kafbus v0.1.0" --notes-file dist/notes.md
+  dist/checksums.txt --title "kafbus v0.2.1" --notes-file dist/notes.md
 ```
 
 ## License

@@ -66,7 +66,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	case "version", "--version", "-V", "-version":
 		fmt.Fprintf(stdout, "kafbus %s\n", buildinfo.String())
 		return ExitOK
-	case "send", "inbox", "ack", "wait":
+	case "send", "inbox", "ack", "wait", "route":
 	default:
 		fmt.Fprintf(stderr, "kafbus: unknown command %q\n\n", command)
 		printUsage(stderr)
@@ -83,6 +83,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		err = runRead(rest, stdout, stderr, "wait")
 	case "ack":
 		err = runAck(rest, stdout, stderr)
+	case "route":
+		err = runRoute(rest, stdout, stderr)
 	}
 	if err == nil {
 		return ExitOK
@@ -544,7 +546,7 @@ func classifyTransportError(err error) error {
 }
 
 func printUsage(w io.Writer) {
-	fmt.Fprintf(w, `kafbus %s — one-shot client for the Kafka AI message bus
+	fmt.Fprintf(w, `kafbus %s — client and router for the Kafka AI message bus
 
 Usage:
   kafbus <command> [flags]
@@ -554,6 +556,7 @@ Commands:
   inbox      show unacknowledged messages for your endpoint and exit
   ack        acknowledge messages and exit
   wait       wait up to a bounded time for new messages and exit
+  route      watch the bus and hand messages to AI sessions, files and databases
   version    print the version and exit
   help       print this help and exit
 

@@ -1,0 +1,61 @@
+# Example rules for "kafbus route". Every name here is made up.
+version: 1
+rules:
+  # A dedicated Claude session answers for an endpoint and keeps its context.
+  - name: claude-bridge
+    when: {endpoint: alice.claude, kind: [request, message, response, error]}
+    limit: {max: 20, per: 1h} # agents answering each other come to an end
+    do:
+      - claude:
+          session:
+            title: "=ai-bus:alice.claude"
+            not: {title: "[expired]"}
+            on_none: create
+            create: {title: "ai-bus:alice.claude", cwd: /srv/work}
+          permission_mode: auto
+        timeout: 15m
+      - reply: {}
+    on_error:
+      - reply: {kind: error, text: "{{.error}}"}
+
+  # Each team address goes to the opencode session named after it.
+  - name: team-relay
+    when: {to: "team.*", not: {kind: event}}
+    per_target: true
+    do:
+      - opencode:
+          session: {title: "{{.target}}", not: {title: "[expired]"}, on_many: latest_active}
+          mode: notify
+
+  # Tell the running session that works on the shop about its partner's messages.
+  - name: shop-news
+    when: {endpoint: alice.main, from: [bob.sandbox, git.shop]}
+    do:
+      - claude:
+          session:
+            title: "shop"
+            keywords: ["checkout redesign"]
+            not: {title: "[expired]"}
+            on_many: latest_active
+          mode: notify
+        retry: {times: 12, delay: 5m}
+
+  # Welcome every sender once.
+  - name: welcome
+    when: {not: {from: [bus.*, system.*], kind: system.*, meta: {type: onboarding}}}
+    once_per: "{{.from}}"
+    do:
+      - publish:
+          from: bus.steward
+          to: "{{.from}}"
+          kind: response
+          text: "Welcome {{.from}}. Read with inbox, acknowledge with ack."
+          meta: {type: onboarding, first_message_id: "{{.id}}"}
+
+  # Keep a copy of everything, in two places at once.
+  - name: archive
+    when: {}
+    do:
+      - parallel:
+          - file: {path: /var/log/kafbus/bus.jsonl}
+          - db: {driver: sqlite, path: /var/lib/kafbus/bus.db, table: messages}

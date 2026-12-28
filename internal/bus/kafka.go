@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/pkg/kmsg"
 	"github.com/twmb/franz-go/pkg/sasl/plain"
@@ -142,33 +143,50 @@ func (k *Kafka) Publish(ctx context.Context, topic string, msg *Message) error {
 	return nil
 }
 
-// Fetch reads messages for the consumer group of one endpoint. The group offset
-// is advanced only when Ack is set, so an inbox call without ack never loses
-// the read position (GW-REST-4).
+// Fetch reads messages from the read position of one endpoint's consumer group.
+// The group offset is advanced only when Ack is set, so an inbox call without
+// ack never loses the read position (GW-REST-4).
+//
+// The partitions are assigned directly instead of joining the group: joining
+// takes several seconds per call (initial rebalance delay, or the session of a
+// previous call), which used to eat the whole poll window and return an empty
+// inbox although messages were waiting.
 func (k *Kafka) Fetch(ctx context.Context, req FetchRequest) ([]Received, error) {
 	if req.Max <= 0 {
 		req.Max = 100
 	}
 	req.Wait = durationOrDefault(req.Wait)
 
-	reset := kgo.NewOffset().AtStart()
-	if req.StartLatest {
-		reset = kgo.NewOffset().AtEnd()
+	ends, err := k.EndOffsets(ctx, req.Topic)
+	if err != nil {
+		return nil, err
 	}
+	starts, err := k.startOffsets(ctx, req, ends)
+	if err != nil {
+		return nil, err
+	}
+	assign := map[int32]kgo.Offset{}
+	pending := map[int32]int64{} // partition -> end offset still to be reached
+	for p, start := range starts {
+		if start < ends[p] {
+			pending[p] = ends[p]
+		}
+		if req.Blocking || start < ends[p] {
+			assign[p] = kgo.NewOffset().At(start)
+		}
+	}
+	if len(assign) == 0 {
+		return nil, nil
+	}
+
 	base, err := k.commonOpts()
 	if err != nil {
 		return nil, err
 	}
-	opts := append(base,
-		kgo.ConsumerGroup(req.Group),
-		kgo.ConsumeTopics(req.Topic),
-		kgo.DisableAutoCommit(),
-		kgo.ConsumeResetOffset(reset),
-		kgo.SessionTimeout(10*time.Second),
-		kgo.HeartbeatInterval(time.Second),
-		kgo.RebalanceTimeout(15*time.Second),
-	)
-	cl, err := kgo.NewClient(opts...)
+	cl, err := kgo.NewClient(append(base,
+		kgo.ConsumePartitions(map[string]map[int32]kgo.Offset{req.Topic: assign}),
+		kgo.FetchMaxWait(500*time.Millisecond),
+	)...)
 	if err != nil {
 		return nil, describeErr("kafka: consumer", err)
 	}
@@ -176,11 +194,14 @@ func (k *Kafka) Fetch(ctx context.Context, req FetchRequest) ([]Received, error)
 
 	deadline := time.Now().Add(req.Wait)
 	var (
-		out       []Received
-		processed []*kgo.Record
+		out     []Received
+		pollErr error
+		next    = map[int32]int64{} // partition -> position after the last record read
 	)
-	var pollErr error
-	for {
+	for len(out) < req.Max && ctx.Err() == nil {
+		if len(pending) == 0 && (!req.Blocking || len(out) > 0) {
+			break
+		}
 		remaining := time.Until(deadline)
 		if remaining <= 0 {
 			break
@@ -199,11 +220,12 @@ func (k *Kafka) Fetch(ctx context.Context, req FetchRequest) ([]Received, error)
 				pollErr = ferr.Err
 			}
 		}
-		stop := false
-		iter := fetches.RecordIter()
-		for !iter.Done() {
+		for iter := fetches.RecordIter(); !iter.Done() && len(out) < req.Max; {
 			rec := iter.Next()
-			processed = append(processed, rec)
+			next[rec.Partition] = rec.Offset + 1
+			if end, ok := pending[rec.Partition]; ok && rec.Offset+1 >= end {
+				delete(pending, rec.Partition)
+			}
 			msg, err := UnmarshalMessage(rec.Value)
 			if err != nil {
 				if k.log != nil {
@@ -216,25 +238,94 @@ func (k *Kafka) Fetch(ctx context.Context, req FetchRequest) ([]Received, error)
 				continue
 			}
 			out = append(out, Received{Message: msg, Topic: rec.Topic, Partition: rec.Partition, Offset: rec.Offset})
-			if len(out) >= req.Max {
-				stop = true
-				break
-			}
-		}
-		if stop {
-			break
-		}
-		if ctx.Err() != nil {
-			break
 		}
 	}
 	if pollErr != nil && len(out) == 0 {
 		return nil, describeErr("kafka: fetch", pollErr)
 	}
-	if req.Ack && len(processed) > 0 {
-		if err := k.commit(cl, processed); err != nil {
+	if req.Ack && len(next) > 0 {
+		cctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if err := k.Commit(cctx, req.Group, req.Topic, next); err != nil {
 			return out, err
 		}
+	}
+	return out, nil
+}
+
+// startOffsets returns where the group continues in every partition: its
+// committed offset, or the configured start of the topic when it has none.
+func (k *Kafka) startOffsets(ctx context.Context, req FetchRequest, ends map[int32]int64) (map[int32]int64, error) {
+	lows, err := k.listOffsets(ctx, req.Topic, -2)
+	if err != nil {
+		return nil, err
+	}
+	committed, err := k.committed(ctx, req.Group, req.Topic, ends)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[int32]int64, len(ends))
+	for p, end := range ends {
+		at, ok := committed[p]
+		switch {
+		case !ok && req.StartLatest:
+			at = end
+		case !ok || at < lows[p]:
+			at = lows[p]
+		case at > end:
+			at = end
+		}
+		out[p] = at
+	}
+	return out, nil
+}
+
+// committed returns the stored read positions of a consumer group.
+func (k *Kafka) committed(ctx context.Context, group, topic string, parts map[int32]int64) (map[int32]int64, error) {
+	req := kmsg.NewPtrOffsetFetchRequest()
+	req.Group = group
+	reqTopic := kmsg.NewOffsetFetchRequestTopic()
+	reqTopic.Topic = topic
+	for p := range parts {
+		reqTopic.Partitions = append(reqTopic.Partitions, p)
+	}
+	req.Topics = append(req.Topics, reqTopic)
+	raw, err := k.admin.Request(ctx, req)
+	if err != nil {
+		return nil, describeErr("kafka: fetch offsets", err)
+	}
+	resp, ok := raw.(*kmsg.OffsetFetchResponse)
+	if !ok {
+		return nil, errors.New("kafka: unexpected offset fetch response")
+	}
+	out := map[int32]int64{}
+	var firstErr error
+	take := func(name string, partition int32, offset int64, code int16) {
+		if err := kerr.ErrorForCode(code); err != nil && firstErr == nil {
+			firstErr = err
+		}
+		if name == topic && code == 0 && offset >= 0 {
+			out[partition] = offset
+		}
+	}
+	firstErr = kerr.ErrorForCode(resp.ErrorCode)
+	for _, t := range resp.Topics {
+		for _, p := range t.Partitions {
+			take(t.Topic, p.Partition, p.Offset, p.ErrorCode)
+		}
+	}
+	for _, g := range resp.Groups {
+		if err := kerr.ErrorForCode(g.ErrorCode); err != nil && firstErr == nil {
+			firstErr = err
+		}
+		for _, t := range g.Topics {
+			for _, p := range t.Partitions {
+				take(t.Topic, p.Partition, p.Offset, p.ErrorCode)
+			}
+		}
+	}
+	if firstErr != nil {
+		return nil, describeErr("kafka: fetch offsets", firstErr)
 	}
 	return out, nil
 }
@@ -266,31 +357,6 @@ func (k *Kafka) Commit(ctx context.Context, group, topic string, offsets map[int
 	for partition, offset := range offsets {
 		uncommitted[topic][partition] = kgo.EpochOffset{Offset: offset, Epoch: -1}
 	}
-	var commitErr error
-	cl.CommitOffsetsSync(ctx, uncommitted, func(_ *kgo.Client, _ *kmsg.OffsetCommitRequest, _ *kmsg.OffsetCommitResponse, err error) {
-		commitErr = err
-	})
-	if commitErr != nil {
-		return describeErr("kafka: commit offsets", commitErr)
-	}
-	return nil
-}
-
-func (k *Kafka) commit(cl *kgo.Client, records []*kgo.Record) error {
-	uncommitted := map[string]map[int32]kgo.EpochOffset{}
-	for _, rec := range records {
-		byPartition := uncommitted[rec.Topic]
-		if byPartition == nil {
-			byPartition = map[int32]kgo.EpochOffset{}
-			uncommitted[rec.Topic] = byPartition
-		}
-		next := kgo.EpochOffset{Offset: rec.Offset + 1, Epoch: -1}
-		if cur, ok := byPartition[rec.Partition]; !ok || next.Offset > cur.Offset {
-			byPartition[rec.Partition] = next
-		}
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
 	var commitErr error
 	cl.CommitOffsetsSync(ctx, uncommitted, func(_ *kgo.Client, _ *kmsg.OffsetCommitRequest, _ *kmsg.OffsetCommitResponse, err error) {
 		commitErr = err
@@ -340,6 +406,12 @@ func (k *Kafka) Partitions(ctx context.Context, topic string) ([]int32, error) {
 // EndOffsets returns the next offset of every partition, which is what an
 // "ack all" call commits.
 func (k *Kafka) EndOffsets(ctx context.Context, topic string) (map[int32]int64, error) {
+	return k.listOffsets(ctx, topic, -1)
+}
+
+// listOffsets returns the offset of every partition at a timestamp: -1 is the
+// end of the partition, -2 its first available offset.
+func (k *Kafka) listOffsets(ctx context.Context, topic string, at int64) (map[int32]int64, error) {
 	parts, err := k.Partitions(ctx, topic)
 	if err != nil {
 		return nil, err
@@ -351,7 +423,7 @@ func (k *Kafka) EndOffsets(ctx context.Context, topic string) (map[int32]int64, 
 	for _, p := range parts {
 		rp := kmsg.NewListOffsetsRequestTopicPartition()
 		rp.Partition = p
-		rp.Timestamp = -1 // latest
+		rp.Timestamp = at
 		reqTopic.Partitions = append(reqTopic.Partitions, rp)
 	}
 	req.Topics = append(req.Topics, reqTopic)

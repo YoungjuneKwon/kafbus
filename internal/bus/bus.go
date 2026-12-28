@@ -27,6 +27,10 @@ type FetchRequest struct {
 	Max int
 	// Wait bounds how long the call may block waiting for messages.
 	Wait time.Duration
+	// Blocking keeps the call open until a matching message arrives or Wait
+	// expires. Otherwise the call returns as soon as it has read everything
+	// that was on the topic when it started.
+	Blocking bool
 	// Ack commits the read position of every record consumed by this call.
 	Ack bool
 	// Match filters messages; nil accepts everything.

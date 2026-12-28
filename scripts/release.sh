@@ -54,14 +54,14 @@ echo "==> release notes"
 cat > "${dist}/notes.md" <<EOF
 # kafbus ${version}
 
-Kafka AI message bus: gateway and one-shot client.
+Kafka AI message bus: gateway, one-shot client and message router (\`kafbus route\`, see docs/ROUTE.md).
 
 ## Binaries
 
 | File | Purpose |
 |---|---|
-| \`kafbus-linux-amd64\` | CLI, linux amd64 |
-| \`kafbus-linux-arm64\` | CLI, linux arm64 |
+| \`kafbus-linux-amd64\` | CLI and router, linux amd64 |
+| \`kafbus-linux-arm64\` | CLI and router, linux arm64 |
 | \`ai-bus-gateway-linux-amd64\` | gateway, linux amd64 |
 | \`ai-bus-gateway-linux-arm64\` | gateway, linux arm64 |
 

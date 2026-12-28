@@ -21,8 +21,8 @@ Implementation and verification are judged against this document.
 
 - It does not replace tools for installing and operating a Kafka cluster. (Install templates and
   scripts are provided as examples.)
-- It does not provide agent reasoning or conversation execution. It only handles message delivery
-  and inbox state.
+- It does not provide agent reasoning. The gateway only handles message delivery and inbox state;
+  `kafbus route` (Section 5A) hands messages to agents that run elsewhere.
 - The hash-key path is not a replacement for authentication.
 
 ---
@@ -162,7 +162,7 @@ ChatGPT (web/voice) ── custom MCP ──HTTPS─┘
 
 - **KAFBUS-1**: Built as a single static Go binary; linux amd64 and linux arm64 are provided.
 - **KAFBUS-2**: Must be a **one-shot command that runs and exits immediately**. It must not assume a
-  resident daemon or a permanently attached receiver.
+  resident daemon or a permanently attached receiver. `kafbus route run` is the one exception.
   - `kafbus send --to <endpoint> [--text ...] [--kind ...] [--thread ...] [--wait 50s]`
   - `kafbus inbox [--ack] [--json]`
   - `kafbus ack --ids ...` / `kafbus ack --all`
@@ -180,6 +180,22 @@ ChatGPT (web/voice) ── custom MCP ──HTTPS─┘
 - **KAFBUS-10**: When `kafbus` development is first completed, create a GitHub Release with a version tag,
   binaries for linux amd64 and arm64, SHA-256 checksums, and release notes. The repository includes
   the release procedure/script.
+
+---
+
+## 5A. Router Requirements (ROUTE)
+
+- **ROUTE-1**: `kafbus route` ships inside the `kafbus` binary and applies declarative rules to the
+  messages of all matching topics.
+- **ROUTE-2**: One event loop manages all rules; actions run asynchronously and never block receiving.
+- **ROUTE-3**: Actions: Claude Code session, opencode session, bus message, file, database. They can be
+  nested in sequential and parallel groups.
+- **ROUTE-4**: Sessions are found by title and journal keywords, with negative conditions. Untitled
+  sessions are never targets. The rule decides what happens when several match: all, latest active,
+  newest, oldest or none.
+- **ROUTE-5**: A handled message is never handled again, whether or not the receiver acknowledged it.
+- **ROUTE-6**: Rules can be changed without a restart; an invalid file leaves the previous rules active.
+- **ROUTE-7**: A dry run shows every decision without any effect.
 
 ---
 

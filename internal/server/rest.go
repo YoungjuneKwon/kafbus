@@ -122,6 +122,7 @@ func (s *Server) awaitReply(ctx context.Context, entry *auth.Entry, topic string
 		Topic:       topic,
 		Max:         1,
 		Wait:        wait,
+		Blocking:    true,
 		Ack:         false,
 		StartLatest: strings.EqualFold(s.cfg.KafkaStartOffset, "latest"),
 		Match: func(m bus.Message) bool {
@@ -180,6 +181,7 @@ func (s *Server) opRead(ctx context.Context, entry *auth.Entry, in readInput) (*
 		Topic:       topic,
 		Max:         limit,
 		Wait:        wait,
+		Blocking:    in.Blocking,
 		Ack:         in.Ack,
 		StartLatest: strings.EqualFold(s.cfg.KafkaStartOffset, "latest"),
 		Match: func(m bus.Message) bool {
