@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"sync"
 	"time"
 
@@ -40,6 +41,9 @@ type Engine struct {
 	// unlimited.
 	MaxAgents int
 
+	// Version is shown by the status command.
+	Version string
+
 	// DryRun prints decisions to Plan and has no effects.
 	DryRun bool
 	Plan   io.Writer
@@ -58,6 +62,10 @@ type Engine struct {
 	claims   map[string]bool // once values in progress
 	parts    map[string]map[int32]*partition
 	inFlight int
+
+	status     Status
+	lastStatus string
+	written    time.Time
 }
 
 type job struct {
@@ -67,6 +75,7 @@ type job struct {
 	part *partition
 	off  int64
 	err  error
+	from time.Time // start of the work
 }
 
 // partition tracks which offsets are still being worked on.
@@ -159,6 +168,8 @@ func (e *Engine) Run(ctx context.Context) error {
 
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
+	e.status = Status{PID: os.Getpid(), Version: e.Version, Started: time.Now(), RulesLoaded: time.Now()}
+	e.saveStatus(true)
 	e.Log.Info("route started", "rules", len(e.rules), "dry_run", e.DryRun)
 	stop := ctx.Done()
 	var deadline <-chan time.Time
@@ -188,6 +199,7 @@ func (e *Engine) Run(ctx context.Context) error {
 				return nil
 			}
 			e.commit(ctx)
+			e.saveStatus(false)
 		case <-stop:
 			stop = nil
 			close(e.stopping)
@@ -200,6 +212,7 @@ func (e *Engine) Run(ctx context.Context) error {
 			cctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			e.commit(cctx)
+			e.saveStatus(true)
 			e.Log.Info("route stopped")
 			return nil
 		}
@@ -231,9 +244,11 @@ func (e *Engine) reload() {
 	rules, err := e.Load()
 	if err != nil {
 		e.Log.Error("rules not reloaded, the previous ones stay active", "error", err.Error())
+		e.status.RulesError = err.Error()
 		return
 	}
 	e.rules = rules
+	e.status.RulesLoaded, e.status.RulesError = time.Now(), ""
 	e.Log.Info("rules reloaded", "rules", len(rules))
 }
 
@@ -318,6 +333,7 @@ func (e *Engine) enqueue(ctx context.Context, j *job, done chan<- *job) error {
 			return err
 		}
 		if !ok {
+			e.status.Limited++
 			e.Log.Warn("limit reached, not handled", "rule", r.rule.Name, "id", r.msg.ID, "from", r.msg.From, "by", by, "max", l.Max)
 			if e.DryRun {
 				return nil
@@ -359,6 +375,7 @@ func (e *Engine) enqueue(ctx context.Context, j *job, done chan<- *job) error {
 	q, busy := e.lanes[j.lane]
 	e.lanes[j.lane] = append(q, j)
 	if !busy {
+		j.from = time.Now()
 		go e.work(ctx, j, done)
 	}
 	return nil
@@ -397,6 +414,11 @@ func (e *Engine) finish(ctx context.Context, j *job, done chan<- *job, more bool
 	e.inFlight--
 	delete(e.active, r.key)
 	if !errors.Is(j.err, errShutdown) {
+		e.status.Handled++
+		if j.err != nil {
+			e.status.Failed++
+			e.status.LastFailure = &Failure{At: time.Now(), Rule: r.rule.Name, ID: r.msg.ID, From: r.msg.From, Error: tail(j.err.Error(), 500)}
+		}
 		if !e.DryRun {
 			status := stOK
 			if j.err != nil {
@@ -427,6 +449,7 @@ func (e *Engine) finish(ctx context.Context, j *job, done chan<- *job, more bool
 		return nil
 	}
 	e.lanes[j.lane] = q
+	q[0].from = time.Now()
 	go e.work(ctx, q[0], done)
 	return nil
 }

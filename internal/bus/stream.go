@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sync"
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kerr"
@@ -38,6 +39,9 @@ type Stream struct {
 	k     *Kafka
 	cl    *kgo.Client
 	group string
+
+	mu   sync.Mutex
+	ends map[string]map[int32]int64
 }
 
 // Stream opens a reader. A group that never stored a position is first set to
@@ -186,11 +190,29 @@ func (s *Stream) Poll(ctx context.Context) ([]Record, error) {
 			err = describeErr("kafka: fetch", e.Err)
 		}
 	}
+	s.mu.Lock()
+	f.EachPartition(func(p kgo.FetchTopicPartition) {
+		if s.ends == nil {
+			s.ends = map[string]map[int32]int64{}
+		}
+		if s.ends[p.Topic] == nil {
+			s.ends[p.Topic] = map[int32]int64{}
+		}
+		s.ends[p.Topic][p.Partition] = max(s.ends[p.Topic][p.Partition], p.HighWatermark)
+	})
+	s.mu.Unlock()
 	var out []Record
 	f.EachRecord(func(r *kgo.Record) {
 		out = append(out, Record{Topic: r.Topic, Partition: r.Partition, Offset: r.Offset, Value: r.Value})
 	})
 	return out, err
+}
+
+// End returns the end of a partition as of the last records read from it.
+func (s *Stream) End(topic string, partition int32) int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.ends[topic][partition]
 }
 
 // Commit stores read positions.

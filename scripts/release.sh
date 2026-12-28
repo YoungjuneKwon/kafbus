@@ -60,10 +60,10 @@ Kafka AI message bus: gateway, one-shot client and message router (\`kafbus rout
 
 | File | Purpose |
 |---|---|
-| \`kafbus-linux-amd64\` | CLI and router, linux amd64 |
-| \`kafbus-linux-arm64\` | CLI and router, linux arm64 |
-| \`ai-bus-gateway-linux-amd64\` | gateway, linux amd64 |
-| \`ai-bus-gateway-linux-arm64\` | gateway, linux arm64 |
+| \`kafbus-linux-amd64\` | client, gateway and router, linux amd64 |
+| \`kafbus-linux-arm64\` | client, gateway and router, linux arm64 |
+| \`ai-bus-gateway-linux-amd64\` | gateway under its former name, linux amd64 |
+| \`ai-bus-gateway-linux-arm64\` | gateway under its former name, linux arm64 |
 
 Verify a download with \`sha256sum -c checksums.txt\`.
 

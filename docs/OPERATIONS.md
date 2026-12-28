@@ -1,6 +1,7 @@
 # Operations runbook
 
-How to deploy, rotate, monitor and debug an ai-bus gateway. Every value below is a placeholder.
+How to deploy, rotate, monitor and debug the gateway (`kafbus gateway serve`). The router has its
+own page, [ROUTE.md](ROUTE.md). Every value below is a placeholder.
 
 ## 1. Prerequisites
 
@@ -53,7 +54,9 @@ Environment=AIBUS_TOKEN_MAP=/etc/ai-bus/tokens.json
 Environment=AIBUS_TRUSTED_PROXIES=127.0.0.1/32
 Environment=AIBUS_PUBLIC_URL=https://bus.example.com
 Environment=AIBUS_LOG_LEVEL=info
-ExecStart=/usr/local/bin/ai-bus-gateway serve
+Environment=AIBUS_OAUTH_STATE_FILE=/var/lib/ai-bus/oauth.json
+StateDirectory=ai-bus
+ExecStart=/usr/local/bin/kafbus gateway serve
 Restart=on-failure
 ExecReload=/bin/kill -HUP $MAINPID
 ```
@@ -84,7 +87,7 @@ returns with the same endpoint name it resumes where it stopped.
 | Hash key | generate a new one, update `AIBUS_URL_HASH_KEY`, restart, hand the new URL to agents. Old paths return 404 at once |
 | Kafka password | rotate with `kafka-configs.sh --alter`, update the password file, restart |
 | Broker CA | replace the PEM file, restart (the file is read at start-up) |
-| OAuth access tokens | they expire on their own (`--oauth-access-token-ttl`, default 1h); restarting the gateway invalidates every issued token and registered client |
+| OAuth access tokens | they expire on their own (`--oauth-access-token-ttl`, default 1h); without `--oauth-state-file` a restart invalidates every issued token and registered client. To drop them all, stop the gateway and delete the file; removing the requester token from the token map cuts off the clients approved with it |
 
 ## 5. Monitoring
 
@@ -124,10 +127,12 @@ Example line:
   (`--consumer-group-prefix` + endpoint), so any instance can serve any endpoint.
 - `ack --ids` uses the delivering instance's short-lived in-memory cache; with a load balancer that
   spreads requests, prefer `ack --all` or keep a session affinity for one endpoint.
-- The gateway is stateless apart from that cache and the in-memory OAuth registrations: a restart
-  drops issued OAuth tokens (clients simply re-authorize).
+- The gateway is stateless apart from that cache and the OAuth registrations. They live in memory, or
+  in `--oauth-state-file` when it is set. Instances do not share them: with several instances, send a
+  client to the same one, and give each instance its own file.
 
 ## 8. Backups
 
 Nothing to back up on the gateway host except the configuration: the token map, the hash key file,
-the Kafka password file and the CA bundle. Kafka retention decides how much history exists.
+the Kafka password file, the CA bundle and the OAuth state file (losing it only means that MCP
+clients connect again). Kafka retention decides how much history exists.

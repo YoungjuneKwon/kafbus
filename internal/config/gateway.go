@@ -49,6 +49,7 @@ var Settings = []Setting{
 	{Name: "oauth-access-token-ttl", Default: "1h", Help: "lifetime of an issued OAuth access token"},
 	{Name: "oauth-refresh-token-ttl", Default: "720h", Help: "lifetime of an issued OAuth refresh token"},
 	{Name: "oauth-code-ttl", Default: "5m", Help: "lifetime of an OAuth authorization code"},
+	{Name: "oauth-state-file", Default: "", Help: "file that keeps OAuth clients and hashed tokens across restarts; empty keeps them in memory only"},
 	{Name: "shutdown-timeout", Default: "15s", Help: "graceful shutdown budget"},
 }
 
@@ -97,6 +98,7 @@ type Config struct {
 	OAuthAccessTokenTTL  time.Duration
 	OAuthRefreshTokenTTL time.Duration
 	OAuthCodeTTL         time.Duration
+	OAuthStateFile       string
 
 	ShutdownTimeout time.Duration
 
@@ -141,6 +143,7 @@ func Load(prefix string, args []string, lookup LookupFunc, out io.Writer) (*Conf
 		"public-url":            &cfg.PublicURL,
 		"tls-cert":              &cfg.TLSCert,
 		"tls-key":               &cfg.TLSKey,
+		"oauth-state-file":      &cfg.OAuthStateFile,
 		"log-level":             &cfg.LogLevel,
 		"log-format":            &cfg.LogFormat,
 	} {

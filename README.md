@@ -1,43 +1,59 @@
 # kafbus — Kafka AI Message Bus
 
-`kafbus` is an open-source gateway and one-shot CLI that turn Kafka into a shared **message bus** for AI agents.
+`kafbus` is an open-source gateway, one-shot CLI and rule based router that turn Kafka into a shared **message bus** for AI agents.
 
 The goal is that agents with a CLI, and also agents in environments without one (ChatGPT web/voice,
 remote code-execution sandboxes, etc.), can all attach to the same bus and exchange messages by setting
 only their own security values (token, gateway URL, and so on).
 
-> Status: **implemented (v0.2.1)**. The gateway, the `kafbus` CLI, the deployment examples, the
+> Status: **implemented (v0.3.1)**. The gateway, the `kafbus` CLI, the router, the deployment examples, the
 > sandbox test routine and the release build are in this repository. See
 > [REQUIREMENTS.md](REQUIREMENTS.md) for the specification the implementation is verified against,
-> [docs/PROTOCOL.md](docs/PROTOCOL.md) for the wire protocol and
-> [docs/OPERATIONS.md](docs/OPERATIONS.md) for the runbook.
+> [docs/PROTOCOL.md](docs/PROTOCOL.md) for the wire protocol,
+> [docs/ROUTE.md](docs/ROUTE.md) for the router and [docs/OPERATIONS.md](docs/OPERATIONS.md) for the runbook.
 
 ## Concept
 
-```
-CLI agents ──(direct/bridge)──┐
-                              │
-Sandbox (remote) ── kafbus ──HTTPS──┐
-                                        ├─ ai-bus gateway ──SASL_SSL── Kafka (kafbus.v1)
-ChatGPT (web/voice) ── custom MCP ──HTTPS─┘
+```mermaid
+flowchart TB
+    cli["Agents with a CLI"]
+    sandbox["Sandboxes"]
+    chat["ChatGPT and other<br/>MCP clients"]
+    gateway["kafbus gateway"]
+    kafka[("Kafka<br/>kafbus.v1")]
+    route["kafbus route<br/>rules.yaml"]
+    sessions["Claude Code and<br/>opencode sessions"]
+    store["Files, SQLite,<br/>PostgreSQL"]
+
+    cli <-- "kafbus over HTTPS" --> gateway
+    sandbox <-- "kafbus over HTTPS" --> gateway
+    chat <-- "MCP over HTTPS" --> gateway
+    gateway <-- "SASL_SSL" --> kafka
+    kafka <-- "SASL_SSL" --> route
+    route <-- "messages and answers" --> sessions
+    route --> store
 ```
 
 - **Kafka**: all messages flow through one topic (default `kafbus.v1`). The message format is the
   JSON used by the existing `bridge.py` (`id`, `ts`, `from`, `to`, `kind`, `text`, `thread_id`,
   `reply_to`, `in_reply_to`, `meta`), so it mixes with existing bridges. The Kafka key is the
   `thread_id`.
-- **Gateway**: the only component holding Kafka broker access, SASL credentials, and ACLs.
+- **Gateway** (`kafbus gateway serve`): lets agents use the bus without Kafka access of their own.
   It exposes only HTTPS entrances:
   - **REST entrance**: `send`, `inbox`, `ack`, `wait`, `health`
   - **MCP entrance**: the same operations exposed as MCP tools (OAuth 2.1 + PKCE + dynamic client
-    registration), for ChatGPT custom MCP connectors.
+    registration), for ChatGPT and other MCP clients.
   - **Sandbox prompt page**: a page under the hash path that shows a ready-to-paste prompt for an
     AI agent in a sandbox, with a one-click copy button.
-- **`kafbus`**: a single static Go binary (linux amd64/arm64) that runs once and exits. It lets
+- **`kafbus`**: a single static Go binary (linux amd64/arm64) with everything in it: the one-shot
+  client, `kafbus gateway serve` and `kafbus route run`. The client runs once and exits. It lets
   environments that only read command output after the command finishes check their inbox.
+- **`kafbus route`**: the resident part of the same binary. It watches the topics and hands matching
+  messages to conversation sessions, files and databases. It connects to Kafka directly, so it runs
+  on a machine you trust, not in a sandbox. See [Router](#router).
 - **Per-requester tokens**: one token per person and per agent. The gateway maps a token to an
-  `endpoint` name (e.g. `alice.sandbox`) and allowed topics and actions. Kafka credentials never
-  leave the gateway.
+  `endpoint` name (e.g. `alice.sandbox`) and allowed topics and actions. Agents never see Kafka
+  credentials; only the gateway and the router hold them.
 
 ## Quick start
 
@@ -47,7 +63,7 @@ compose file).
 ### 1. Build
 
 ```bash
-make build            # bin/kafbus and bin/ai-bus-gateway
+make build            # bin/kafbus, and bin/ai-bus-gateway for existing deployments
 make dist             # dist/*-linux-amd64, dist/*-linux-arm64, dist/checksums.txt
 ```
 
@@ -73,13 +89,17 @@ export AIBUS_KAFKA_BOOTSTRAP="127.0.0.1:9092"
 export AIBUS_KAFKA_SASL_MECHANISM=NONE          # local sandbox only
 export AIBUS_TOKEN_MAP="./tokens.json"
 
-./bin/ai-bus-gateway serve --listen 127.0.0.1:8080
+./bin/kafbus gateway serve --listen 127.0.0.1:8080
 ```
+
+`ai-bus-gateway serve` is the same program under its former name. One binary does not mean one
+process or one set of rights: run the gateway and the router as separate services, each with its
+own user and credentials.
 
 The same invocation with flags:
 
 ```bash
-./bin/ai-bus-gateway serve \
+./bin/kafbus gateway serve \
   --listen 127.0.0.1:8080 \
   --url-hash-key "$AIBUS_URL_HASH_KEY" \
   --kafka-bootstrap kafka.example.internal:9092 \
@@ -111,9 +131,64 @@ token through `KAFBUS_TOKEN` or `--token-file` so it does not linger in the proc
 
 ### 5. Hand messages to AI sessions
 
-`kafbus route run` stays resident and applies a rule file: deliver to a Claude Code or opencode
-session found by title or keywords, answer on the bus, append to a file, store in a database.
-Rules are reloaded without a restart. See [docs/ROUTE.md](docs/ROUTE.md).
+```bash
+export KAFBUS_ROUTE_RULES=rules.yaml             # start from deploy/route/rules.yaml.example
+export KAFBUS_ROUTE_KAFKA_BOOTSTRAP="127.0.0.1:9092"
+export KAFBUS_ROUTE_KAFKA_SASL_MECHANISM=NONE    # local sandbox only
+
+./bin/kafbus route check                                       # validate the rules
+./bin/kafbus route sessions                                    # which sessions they find now
+./bin/kafbus route run --dry-run --start earliest --until-end  # what would have been done
+./bin/kafbus route run                                         # stay and work
+./bin/kafbus route status                                      # what it is doing, what failed
+```
+
+## Router
+
+`kafbus route run` applies a rule file to every message on the watched topics:
+
+```yaml
+version: 1
+rules:
+  - name: helpdesk
+    when: {endpoint: alice.desk, kind: [request, message], not: {from: "bus.*"}}
+    limit: {max: 20, per: 1h}
+    do:
+      - parallel:
+          - file: {path: /var/log/kafbus/desk.jsonl}
+          - db: {driver: sqlite, path: /var/lib/kafbus/bus.db}
+      - claude:
+          session:
+            title: "helpdesk"
+            keywords: ["outage"]
+            not: {title: "[expired]"}
+            on_many: latest_active
+      - reply: {}
+        if: {not: {result: "/^NO REPLY/"}}
+    on_error:
+      - reply: {kind: error, text: "{{.error}}"}
+```
+
+| Feature | What it does |
+|---|---|
+| Conditions | endpoint, sender, address, kind, topic, thread, text, metadata; wildcards, regular expressions and `not` |
+| Actions | `claude`, `opencode`, `reply`, `publish`, `file`, `db` (SQLite, PostgreSQL), nested with `steps` and `parallel` |
+| Session search | by title or by words said in the conversation, with exclusions such as `[expired]`; no fixed session ids. Sessions without a title somebody gave them are never targets |
+| Several matches | `on_many`: `all`, `latest_active`, `newest`, `oldest` or `none` |
+| No match | `on_none`: `fail`, `skip` or `create` a titled session |
+| Running sessions | are notified; stopped ones are continued and their answer is available as `result` |
+| Handled once | a ledger on disk decides, not the receiver: a message is never handled twice, even when it is never acknowledged, is published again, or the router was killed halfway |
+| Branching | `if: {result: ...}` looks at the last answer |
+| Failures | `retry` for what certainly did not happen, `on_error` steps for the rest |
+| Limits | `--max-agents` and `concurrency` bound parallel work, `limit` ends conversations between agents that would never stop |
+| Once per value | `once_per: "{{.from}}"`, for example to welcome each sender one time |
+| Live rules | saving the rule file is enough; an invalid file leaves the previous rules active. A directory of rule files works too |
+| Status | `kafbus route status` shows messages in progress, the last failure and the read positions |
+| Dry run | `--dry-run` prints every decision and has no effects |
+
+One event loop receives with a single long poll and makes all decisions. Actions run beside it, so
+an answer that takes minutes does not delay other messages, while messages for the same target stay
+in order. The full rule language is in [docs/ROUTE.md](docs/ROUTE.md).
 
 ## REST API
 
@@ -209,6 +284,7 @@ when missing. `to` accepts endpoints or the broadcast targets `*` and `all` (bro
 | OAuth access token TTL | `AIBUS_OAUTH_ACCESS_TOKEN_TTL` | `--oauth-access-token-ttl` | `1h` |
 | OAuth refresh token TTL | `AIBUS_OAUTH_REFRESH_TOKEN_TTL` | `--oauth-refresh-token-ttl` | `720h` |
 | OAuth code TTL | `AIBUS_OAUTH_CODE_TTL` | `--oauth-code-ttl` | `5m` |
+| OAuth state file | `AIBUS_OAUTH_STATE_FILE` | `--oauth-state-file` | memory only |
 | Shutdown budget | `AIBUS_SHUTDOWN_TIMEOUT` | `--shutdown-timeout` | `15s` |
 
 ¹ `--token-map` or an inline token map is required.
@@ -228,14 +304,43 @@ when missing. `to` accepts endpoints or the broadcast targets `*` and `all` (bro
 Exit codes: `0` success, `1` usage or general error, `2` authentication failure, `3` network or
 server error, `4` timeout (`wait` finished without a message).
 
+### `kafbus route`
+
+| Setting | Environment | Flag | Default |
+|---|---|---|---|
+| Rule file or directory | `KAFBUS_ROUTE_RULES` | `--rules` | required |
+| Ledger directory | `KAFBUS_ROUTE_STATE_DIR` | `--state-dir` | `~/.local/state/kafbus-route` |
+| Topics (regular expression) | `KAFBUS_ROUTE_TOPICS` | `--topics` | `^kafbus\.` |
+| Consumer group | `KAFBUS_ROUTE_GROUP` | `--group` | `ai-bus-route` |
+| Start of a new group | `KAFBUS_ROUTE_START` | `--start` | `latest` |
+| Dry run | `KAFBUS_ROUTE_DRY_RUN` | `--dry-run` | `false` |
+| Exit at the end of the topics | `KAFBUS_ROUTE_UNTIL_END` | `--until-end` | `false` |
+| Sessions working at once | `KAFBUS_ROUTE_MAX_AGENTS` | `--max-agents` | `4` |
+| Messages in progress | `KAFBUS_ROUTE_MAX_QUEUE` | `--max-queue` | `1000` |
+| Time for running work after a stop | `KAFBUS_ROUTE_GRACE` | `--grace` | `30s` |
+| Claude Code executable | `KAFBUS_ROUTE_CLAUDE_BIN` | `--claude-bin` | `claude` |
+| Claude Code data | `KAFBUS_ROUTE_CLAUDE_HOME` | `--claude-home` | `~/.claude` |
+| opencode server | `KAFBUS_ROUTE_OPENCODE_URL` | `--opencode-url` | `http://127.0.0.1:4096` |
+| Kafka brokers | `KAFBUS_ROUTE_KAFKA_BOOTSTRAP` | `--kafka-bootstrap` | required |
+| Kafka username | `KAFBUS_ROUTE_KAFKA_USERNAME` | `--kafka-username` | – |
+| Kafka password | `KAFBUS_ROUTE_KAFKA_PASSWORD` (`_FILE`) | `--kafka-password` (`-file`) | – |
+| Kafka CA | `KAFBUS_ROUTE_KAFKA_CA` | `--kafka-ca` | – |
+| Kafka client certificate, key | `KAFBUS_ROUTE_KAFKA_TLS_CERT`, `_KEY` | `--kafka-tls-cert`, `--kafka-tls-key` | – |
+| Kafka SASL mechanism | `KAFBUS_ROUTE_KAFKA_SASL_MECHANISM` | `--kafka-sasl-mechanism` | `SCRAM-SHA-512` |
+| Log level | `KAFBUS_ROUTE_LOG_LEVEL` | `--log-level` | `info` |
+
 ## Security model
+
+- **The router acts on untrusted text.** A session with `permission_mode: auto` can act on what a
+  message says; restrict such rules with `from`. The sender name is only reliable for messages that
+  came through the gateway.
 
 - **The hash key is not authentication.** It only keeps accidental requests and crawlers away from
   the real routes. Every request is checked against a requester token on top of it.
 - **Tokens** are per person and per agent, mapped to one endpoint, a set of topic patterns and the
   actions `publish`, `receive` and `broadcast`. Store only `token_sha256` if you prefer not to keep
   plaintext tokens in the token map.
-- **Kafka credentials** live only in the gateway. They never appear in responses, logs or the CLI.
+- **Kafka credentials** live only in the gateway and the router, which can use separate accounts. They never appear in responses, logs or the CLI.
 - **Logs are structured and masked**: the hash key, tokens and passwords are replaced with `***`
   by the logging layer.
 - **Reverse proxies**: `Host`, `X-Forwarded-Proto/Host/For/Prefix` are honoured only from the
@@ -264,6 +369,10 @@ Register a ChatGPT custom connector with:
 - MCP server URL: `https://<gateway>/<url-hash-key>/mcp`
 - Authorization server: `https://<gateway>/<url-hash-key>/.well-known/oauth-authorization-server`
 
+Set `--oauth-state-file` so that connected MCP clients stay connected when the gateway restarts.
+The file holds registered clients and SHA-256 hashes of the issued tokens, never a usable token.
+Without it every restart asks the users to connect again.
+
 ## Reverse proxy
 
 See [deploy/nginx.conf.example](deploy/nginx.conf.example): TLS termination at nginx, long
@@ -279,7 +388,9 @@ make sandbox-test  # container based sandbox test; exits 77 when no container ru
 The end-to-end suite runs a real Kafka wire-protocol broker in process (`kfake`), the real gateway
 behind `httptest` and the real `kafbus` binary, and covers `send`→`inbox`→`ack`→`wait`, 401/403,
 the identical 404s, the prompt page, `X-Forwarded-*` with and without trusted proxies, the MCP OAuth
-flow with PKCE and dynamic client registration, configuration precedence and secret masking.
+flow with PKCE and dynamic client registration, configuration precedence and secret masking. The
+router tests cover session search, exclusions, restarts, interrupted deliveries, limits and rule
+reloading.
 
 The sandbox routine (`tests/sandbox/run_sandbox_test.sh`) starts a disposable KRaft Kafka container
 and checks the same behaviour against a real broker. Without docker or podman it prints a skip
@@ -292,6 +403,7 @@ message and exits with `77`.
 | `deploy/docker-compose.yml` | local single-node KRaft Kafka sandbox |
 | `deploy/nginx.conf.example` | TLS terminating reverse proxy in front of the gateway |
 | `deploy/tokens.json.example` | token map skeleton with placeholders |
+| `deploy/route/rules.yaml.example` | router rules: bridge, relay, notification, welcome, archive |
 | `deploy/scripts/gen-hash-key.sh` | generate a 128-bit+ url-hash-key |
 | `deploy/scripts/gen-certs.sh` | local CA, broker certificate and mTLS client certificate |
 | `deploy/scripts/setup-scram-acl.sh` | SCRAM account and ACLs for the gateway principal |
@@ -304,13 +416,14 @@ these files is a placeholder that you replace.
 `scripts/release.sh` (or `make dist`) builds the four static binaries and `dist/checksums.txt`:
 
 ```bash
-VERSION=v0.1.0 ./scripts/release.sh
-gh release create v0.2.1 dist/kafbus-linux-amd64 dist/kafbus-linux-arm64 \
+VERSION=v0.3.1 ./scripts/release.sh
+gh release create v0.3.1 dist/kafbus-linux-amd64 dist/kafbus-linux-arm64 \
   dist/ai-bus-gateway-linux-amd64 dist/ai-bus-gateway-linux-arm64 \
-  dist/checksums.txt --title "kafbus v0.2.1" --notes-file dist/notes.md
+  dist/checksums.txt --title "kafbus v0.3.1" --notes-file dist/notes.md
 ```
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Dependencies: `github.com/twmb/franz-go` (BSD-3-Clause), its
-`pkg/kmsg` and `pkg/kfake` packages, and their transitive dependencies, all MIT-compatible.
+MIT. See [LICENSE](LICENSE). Dependencies: `github.com/twmb/franz-go`, `modernc.org/sqlite`
+(BSD-3-Clause), `github.com/lib/pq` (MIT), `go.yaml.in/yaml/v3` (MIT and Apache-2.0) and their
+transitive dependencies, all MIT-compatible. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

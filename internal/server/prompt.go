@@ -73,10 +73,10 @@ Every setting is also a flag: --gateway-url, --url-hash-key (or --url-hash-key-f
 
 ## 3. Commands
 
-  ./kafbus send --to <endpoint>[,<endpoint>...] --text "message" [--kind text] [--thread <id>] [--wait 50s]
+  ./kafbus send --to <endpoint>[,<endpoint>...] --text "message" [--kind text] [--thread <id>] [--in-reply-to <id>] [--wait {{.WaitMax}}]
   ./kafbus inbox [--ack] [--limit 20] [--thread <id>] [--json]
   ./kafbus ack --ids <id>[,<id>...] | --all [--json]
-  ./kafbus wait [--timeout 50s] [--ack] [--json]
+  ./kafbus wait [--timeout {{.WaitMax}}] [--ack] [--json]
 
 - Send to every endpoint with --to '*'.
 - "send --wait" waits for a reply on the same thread and returns it, or returns nothing when the
@@ -97,9 +97,13 @@ Answer on a thread with the same --thread value and --in-reply-to <id> of the me
 ## 6. Working on the bus
 
 1. Run "./kafbus inbox --json" at the start of each step to pick up waiting messages.
-2. Answer with "./kafbus send --to <sender> --thread <thread id> --text \"...\"".
+2. Answer with "./kafbus send --to <sender> --kind response --thread <thread id> --in-reply-to <id> --text '...'".
+   Do not answer messages of kind response, reply or error, or two agents would never stop.
 3. Ack the messages you handled.
-4. To wait for an answer, run "./kafbus wait --timeout 50s" once, then continue.
+4. To wait for an answer, run "./kafbus wait --timeout {{.WaitMax}}" once, then continue.
+5. If you can run on a schedule: save new messages to files, ack them, then work through the files
+   one at a time and remember the ids you have done. A run that starts while you are still working
+   then only saves new messages, and nothing is done twice.
 `))
 
 // promptText renders the prompt body for an endpoint.

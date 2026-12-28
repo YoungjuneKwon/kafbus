@@ -13,7 +13,8 @@ Implementation and verification are judged against this document.
 - Agents with a CLI, and also environments **without CLI support** (ChatGPT web/voice, remote
   sandboxes that only let you read command output after a command finishes, etc.) must be able to
   attach to the same bus and exchange messages.
-- Keep Kafka broker credentials only in the gateway, exposing only authenticated HTTPS entrances.
+- Keep Kafka broker credentials only in the gateway and the router. Agents get authenticated HTTPS
+  entrances.
 - The project is open source: **anyone who clones the repository and supplies only their own security
   values and settings must be able to achieve the full concept in this document**.
 
@@ -34,7 +35,8 @@ Implementation and verification are judged against this document.
 | **endpoint** | Logical address on the bus, e.g. `alice.claude`, `alice.sandbox` |
 | **requester token** | Secret token issued per person/agent, mapped to an endpoint and allowed topics |
 | **gateway** | Server exposing REST/MCP entrances and connecting to Kafka |
-| **`kafbus`** | Single Go binary CLI calling the gateway REST API |
+| **`kafbus`** | Single Go binary: one-shot client of the gateway REST API, gateway and router |
+| **router** | `kafbus route`, the resident process that applies rules to bus messages |
 | **url-hash-key** | Hash key in the middle of the external path; a secondary filter against accidental access |
 | **token map** | Mapping from requester token to endpoint, allowed topics, and permissions |
 | **hash path** | External URL path of the form `/<url-hash-key>/...` |
@@ -47,7 +49,7 @@ Implementation and verification are judged against this document.
 
 ### 3.1 Components
 
-1. **Gateway** (`gateway`)
+1. **Gateway** (`kafbus gateway serve`, also built as `ai-bus-gateway`)
    - REST entrance: `send`, `inbox`, `ack`, `wait`
    - Sandbox prompt page under the hash path
    - MCP entrance: same operations exposed as MCP tools
@@ -56,6 +58,7 @@ Implementation and verification are judged against this document.
 2. **`kafbus` CLI**
    - Single Go binary (linux amd64, linux arm64 and later)
    - One-shot commands that exit immediately (`send`, `inbox`, `ack`, `wait`)
+   - Contains the gateway and the router (`kafbus route`, Section 5A) as resident commands
 3. **Deployment examples**
    - Kafka configuration templates, certificate/SCRAM/ACL scripts, compose example, nginx example,
      token map example
@@ -65,12 +68,24 @@ Implementation and verification are judged against this document.
 
 ### 3.2 Flow
 
-```
-CLI agents ──(direct/bridge)──┐
-                              │
-Sandbox (remote) ── kafbus ──HTTPS──┐
-                                        ├─ gateway ──SASL_SSL── Kafka (default kafbus.v1)
-ChatGPT (web/voice) ── custom MCP ──HTTPS─┘
+```mermaid
+flowchart TB
+    cli["Agents with a CLI"]
+    sandbox["Sandboxes"]
+    chat["ChatGPT and other<br/>MCP clients"]
+    gateway["kafbus gateway"]
+    kafka[("Kafka<br/>kafbus.v1")]
+    route["kafbus route<br/>rules.yaml"]
+    sessions["Claude Code and<br/>opencode sessions"]
+    store["Files, SQLite,<br/>PostgreSQL"]
+
+    cli <-- "kafbus over HTTPS" --> gateway
+    sandbox <-- "kafbus over HTTPS" --> gateway
+    chat <-- "MCP over HTTPS" --> gateway
+    gateway <-- "SASL_SSL" --> kafka
+    kafka <-- "SASL_SSL" --> route
+    route <-- "messages and answers" --> sessions
+    route --> store
 ```
 
 ---
@@ -142,7 +157,7 @@ ChatGPT (web/voice) ── custom MCP ──HTTPS─┘
   (patterns), allowed actions (publish/receive/broadcast).
 - **GW-AUTH-3**: The gateway maps tokens to endpoints and allowed topics and operates only within the
   Kafka ACL scope.
-- **GW-AUTH-4**: Kafka SCRAM accounts, passwords, and CA keys belong only to the gateway and are never
+- **GW-AUTH-4**: Kafka SCRAM accounts, passwords, and CA keys belong only to the gateway and the router and are never
   exposed to responses, logs, or clients.
 - **GW-AUTH-5**: Tokens and url-hash-key are never committed to the repository; they are injected only
   via configuration, vault, or environment variables. Document restart or hot-reload paths for rotation.
@@ -162,7 +177,7 @@ ChatGPT (web/voice) ── custom MCP ──HTTPS─┘
 
 - **KAFBUS-1**: Built as a single static Go binary; linux amd64 and linux arm64 are provided.
 - **KAFBUS-2**: Must be a **one-shot command that runs and exits immediately**. It must not assume a
-  resident daemon or a permanently attached receiver. `kafbus route run` is the one exception.
+  resident daemon or a permanently attached receiver. `kafbus gateway serve` and `kafbus route run` are the exceptions.
   - `kafbus send --to <endpoint> [--text ...] [--kind ...] [--thread ...] [--wait 50s]`
   - `kafbus inbox [--ack] [--json]`
   - `kafbus ack --ids ...` / `kafbus ack --all`
@@ -196,6 +211,7 @@ ChatGPT (web/voice) ── custom MCP ──HTTPS─┘
 - **ROUTE-5**: A handled message is never handled again, whether or not the receiver acknowledged it.
 - **ROUTE-6**: Rules can be changed without a restart; an invalid file leaves the previous rules active.
 - **ROUTE-7**: A dry run shows every decision without any effect.
+- **ROUTE-8**: `kafbus route status` reports progress, the last failure and the read positions.
 
 ---
 
@@ -315,6 +331,7 @@ ChatGPT (web/voice) ── custom MCP ──HTTPS─┘
 | OAuth access token TTL | `AIBUS_OAUTH_ACCESS_TOKEN_TTL` | `--oauth-access-token-ttl` | - | - |
 | OAuth refresh token TTL | `AIBUS_OAUTH_REFRESH_TOKEN_TTL` | `--oauth-refresh-token-ttl` | - | - |
 | OAuth code TTL | `AIBUS_OAUTH_CODE_TTL` | `--oauth-code-ttl` | - | - |
+| OAuth state file | `AIBUS_OAUTH_STATE_FILE` | `--oauth-state-file` | - | - |
 | Shutdown budget | `AIBUS_SHUTDOWN_TIMEOUT` | `--shutdown-timeout` | - | - |
 | HTTP timeout | - | - | `KAFBUS_HTTP_TIMEOUT` | `--http-timeout` |
 | JSON output | - | - | `KAFBUS_JSON` | `--json` |
@@ -385,6 +402,5 @@ settings (hash key, tokens, passwords, TLS keys) support the `-file` companion f
 
 ## 13. Open Items
 
-- Public domain/address
-- Go module path (repository name is `kafbus`)
+- A gateway source for `kafbus route`, so that a machine with only a requester token can run rules
 - Whether additional entrances such as direct tsnet access are needed later

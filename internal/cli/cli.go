@@ -17,6 +17,7 @@ import (
 
 	"github.com/YoungjuneKwon/kafbus/internal/buildinfo"
 	"github.com/YoungjuneKwon/kafbus/internal/config"
+	"github.com/YoungjuneKwon/kafbus/internal/gateway"
 )
 
 // Exit codes (KAFBUS-9).
@@ -65,6 +66,12 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return ExitOK
 	case "version", "--version", "-V", "-version":
 		fmt.Fprintf(stdout, "kafbus %s\n", buildinfo.String())
+		return ExitOK
+	case "gateway":
+		if err := gateway.Run("kafbus gateway", rest, stdout, stderr); err != nil {
+			fmt.Fprintln(stderr, "kafbus gateway:", err)
+			return ExitUsage
+		}
 		return ExitOK
 	case "send", "inbox", "ack", "wait", "route":
 	default:
@@ -556,6 +563,7 @@ Commands:
   inbox      show unacknowledged messages for your endpoint and exit
   ack        acknowledge messages and exit
   wait       wait up to a bounded time for new messages and exit
+  gateway    serve the gateway (resident; also available as ai-bus-gateway)
   route      watch the bus and hand messages to AI sessions, files and databases
   version    print the version and exit
   help       print this help and exit

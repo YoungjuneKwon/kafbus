@@ -275,3 +275,65 @@ func TestTokenMapEntryForEndpoint(t *testing.T) {
 		t.Fatalf("endpoints = %v", tm.Endpoints())
 	}
 }
+
+func TestOAuthStateSurvivesRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "oauth.json")
+	open := func() *OAuth {
+		t.Helper()
+		o := NewOAuth(time.Hour, 24*time.Hour, time.Minute)
+		if err := o.Persist(path, func(err error) { t.Error(err) }); err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	o := open()
+	c, err := o.RegisterClient(ClientRegistration{RedirectURIs: []string{"https://client.example.com/cb"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, err := o.IssueCode(AuthorizationRequest{ClientID: c.ID, RedirectURI: c.RedirectURIs[0], CodeChallenge: S256Challenge("v"), Endpoint: "alice.web"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := o.ExchangeCode(code, c.ID, c.RedirectURIs[0], "v")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	o = open()
+	if e, ok := o.Resolve(first.AccessToken); !ok || e != "alice.web" {
+		t.Fatalf("access token after a restart: %q %t", e, ok)
+	}
+	second, err := o.Refresh(first.RefreshToken, c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o = open()
+	if _, err := o.Refresh(first.RefreshToken, c.ID); err == nil {
+		t.Error("a used refresh token came back with the restart")
+	}
+	if _, ok := o.ClientByID(c.ID); !ok {
+		t.Error("the client is gone")
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{first.AccessToken, first.RefreshToken, second.AccessToken, second.RefreshToken} {
+		if strings.Contains(string(b), secret) {
+			t.Error("the file contains a usable token")
+		}
+	}
+	if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 {
+		t.Errorf("mode %v", info.Mode())
+	}
+	if err := os.WriteFile(path, []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := NewOAuth(time.Hour, time.Hour, time.Minute).Persist(path, nil); err == nil {
+		t.Error("a damaged file was accepted")
+	}
+	if b, _ := os.ReadFile(path); string(b) != "{broken" {
+		t.Error("a damaged file was overwritten")
+	}
+}

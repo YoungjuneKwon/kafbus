@@ -22,8 +22,10 @@ import (
 
 // Options configures a Server.
 type Options struct {
-	Config   *config.Config
-	Tokens   *auth.Store
+	Config *config.Config
+	Tokens *auth.Store
+	// OAuth is created from the configuration when it is nil.
+	OAuth    *auth.OAuth
 	Bus      bus.Bus
 	Logger   *slog.Logger
 	Registry *redact.Registry
@@ -65,11 +67,14 @@ func New(opts Options) *Server {
 		now:     time.Now,
 		limiter: limiter.New(opts.Config.RateLimitRPS),
 		locs:    newLocCache(6*time.Hour, 200000),
-		oauth: auth.NewOAuth(
+		oauth:   opts.OAuth,
+	}
+	if s.oauth == nil {
+		s.oauth = auth.NewOAuth(
 			opts.Config.OAuthAccessTokenTTL,
 			opts.Config.OAuthRefreshTokenTTL,
 			opts.Config.OAuthCodeTTL,
-		),
+		)
 	}
 	return s
 }

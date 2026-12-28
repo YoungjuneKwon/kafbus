@@ -67,8 +67,9 @@ type grant struct {
 	expiresAt time.Time
 }
 
-// OAuth is an in-memory OAuth 2.1 authorization server with PKCE (S256) and
-// dynamic client registration. Only self-written code is used (GW-MCP-2).
+// OAuth is an OAuth 2.1 authorization server with PKCE (S256) and
+// dynamic client registration. Only self-written code is used (GW-MCP-2). Its
+// state lives in memory unless Persist is called.
 type OAuth struct {
 	mu         sync.Mutex
 	clients    map[string]*Client
@@ -79,6 +80,8 @@ type OAuth struct {
 	refreshTTL time.Duration
 	codeTTL    time.Duration
 	now        func() time.Time
+	path       string
+	saveFailed func(error)
 }
 
 // NewOAuth returns an authorization server with the given token lifetimes.
@@ -139,6 +142,7 @@ func (o *OAuth) RegisterClient(reg ClientRegistration) (*Client, error) {
 	defer o.mu.Unlock()
 	o.cleanupLocked()
 	o.clients[c.ID] = c
+	o.saveLocked()
 	return c, nil
 }
 
@@ -275,6 +279,7 @@ func (o *OAuth) issueTokensLocked(clientID, endpoint string) (*TokenResponse, er
 		endpoint:  endpoint,
 		expiresAt: now.Add(o.refreshTTL),
 	}
+	o.saveLocked()
 	return &TokenResponse{
 		AccessToken:  access,
 		TokenType:    "Bearer",
@@ -315,7 +320,14 @@ func (o *OAuth) cleanupLocked() {
 			delete(o.refresh, k)
 		}
 	}
+	inUse := map[string]bool{}
+	for _, g := range o.refresh {
+		inUse[g.clientID] = true
+	}
 	for k, v := range o.clients {
+		if inUse[k] {
+			continue
+		}
 		// Clients never registered with a redirect URI are useless; drop
 		// ancient ones to bound memory.
 		if now.Sub(v.CreatedAt) > 90*24*time.Hour {

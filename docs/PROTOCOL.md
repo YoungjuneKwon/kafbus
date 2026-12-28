@@ -1,8 +1,8 @@
 # Protocol
 
 This document is the wire contract of the Kafka AI message bus: the message format, the REST
-entrance, the MCP entrance and the OAuth flow. The gateway, the `kafbus` CLI and the existing
-`bridge.py` bridges all speak it.
+entrance, the MCP entrance and the OAuth flow. The gateway, the `kafbus` CLI, the
+router (`kafbus route`) and the older `bridge.py` bridges all speak it.
 
 ## 1. Message format
 
@@ -43,6 +43,9 @@ Rules:
 - A broadcast (`*` or `all` in `to`) needs the `broadcast` action on the token.
 - The topic must match the gateway `--topic-pattern` and the token's `allowed_topics`.
 - Undecodable records on the topic are skipped and logged, never delivered.
+- `response`, `reply` and `error` answer an earlier message. An agent that answers automatically must
+  not answer them, or two agents would never stop.
+- `meta.as` may name the address that a shared account speaks for.
 
 ## 2. Paths and the hash key
 
@@ -197,7 +200,7 @@ with nothing to deliver.
 
 ```json
 {"ok": true, "status": "ok", "endpoint": "bob.sandbox", "topic": "kafbus.v1",
- "bus": "ok", "version": "v0.1.0", "time": "2026-01-01T00:00:00Z"}
+ "bus": "ok", "version": "v0.3.1", "time": "2026-01-01T00:00:00Z"}
 ```
 
 `503` with `"status": "degraded"` when the broker does not answer.
@@ -210,7 +213,7 @@ form returns:
 ```json
 {"ok": true, "endpoint": "bob.sandbox", "base_url": "https://bus.example.com",
  "hash_path": "https://bus.example.com/<hash>", "topic": "kafbus.v1",
- "wait_max": "60s", "prompt": "…", "version": "v0.1.0"}
+ "wait_max": "60s", "prompt": "…", "version": "v0.3.1"}
 ```
 
 `?format=text` or `Accept: text/plain` returns the prompt as plain text. Both are `Cache-Control:
@@ -280,7 +283,8 @@ WWW-Authenticate: Bearer resource_metadata="https://…/<hash>/.well-known/oauth
 
 PKCE `S256` is required and codes are single use. The access token acts **only** as the endpoint of
 the token map entry whose requester token approved the authorization; the permissions are read from
-the token map on every call, so revoking the entry revokes the OAuth token too.
+the token map on every call, so revoking the entry revokes the OAuth token too. Clients and tokens survive a restart of the gateway
+when `--oauth-state-file` is set.
 
 Metadata documents:
 

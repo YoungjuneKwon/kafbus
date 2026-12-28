@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/YoungjuneKwon/kafbus/internal/buildinfo"
 	"github.com/YoungjuneKwon/kafbus/internal/bus"
 	"github.com/YoungjuneKwon/kafbus/internal/config"
 	"github.com/YoungjuneKwon/kafbus/internal/redact"
@@ -44,6 +45,7 @@ var routeSettings = []config.Setting{
 	{Name: "kafka-tls-cert", Help: "client certificate for mTLS"},
 	{Name: "kafka-tls-key", Help: "path to the client key for mTLS"},
 	{Name: "kafka-sasl-mechanism", Default: "SCRAM-SHA-512", Help: "SCRAM-SHA-512, SCRAM-SHA-256, PLAIN or NONE"},
+	{Name: "json", Default: "false", Kind: config.KindBool, Help: "status: print JSON"},
 	{Name: "log-level", Default: "info", Help: "log level: debug, info, warn, error"},
 }
 
@@ -87,7 +89,7 @@ func parseRoute(command string, args []string, stderr io.Writer) (*routeOptions,
 			o.str["claude-home"] = filepath.Join(home, ".claude")
 		}
 	}
-	if o.str["rules"] == "" {
+	if o.str["rules"] == "" && command != "status" {
 		return nil, usageError("missing required configuration: --rules (KAFBUS_ROUTE_RULES)")
 	}
 	return o, nil
@@ -96,6 +98,7 @@ func parseRoute(command string, args []string, stderr io.Writer) (*routeOptions,
 const routeUsage = `Usage:
   kafbus route run       watch the bus and apply the rules (stays resident)
   kafbus route check     validate the rules and exit
+  kafbus route status    show whether the router runs, what it works on and what failed
   kafbus route sessions  show which sessions each rule finds right now
 
 Run any of them with --help for its flags. Every flag can also be given as
@@ -110,7 +113,7 @@ func runRoute(args []string, stdout, stderr io.Writer) error {
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, routeUsage)
 		return nil
-	case "run", "check", "sessions":
+	case "run", "check", "sessions", "status":
 	default:
 		return usageError("unknown route command %q\n\n%s", args[0], routeUsage)
 	}
@@ -120,6 +123,9 @@ func runRoute(args []string, stdout, stderr io.Writer) error {
 	}
 	if len(o.args) > 0 {
 		return usageError("unexpected argument %q", o.args[0])
+	}
+	if args[0] == "status" {
+		return routeStatus(o, stdout)
 	}
 	rules, err := route.LoadPath(o.str["rules"])
 	if err != nil {
@@ -155,6 +161,26 @@ func runRoute(args []string, stdout, stderr io.Writer) error {
 		return route.Explain(ctx, stdout, rules, claude, opencode)
 	}
 	return routeRun(ctx, o, ledger, claude, opencode, log, stdout)
+}
+
+func routeStatus(o *routeOptions, stdout io.Writer) error {
+	dir := o.str["state-dir"]
+	s, err := route.ReadStatus(dir)
+	if err != nil {
+		return usageError("no router has run with --state-dir %s", dir)
+	}
+	// The running router holds the lock.
+	if f, err := os.OpenFile(filepath.Join(dir, "lock"), os.O_RDWR, 0); err == nil {
+		s.Running = syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB) != nil
+		f.Close()
+	}
+	if err := s.Print(stdout, o.bools["json"]); err != nil {
+		return err
+	}
+	if !s.Running {
+		return &exitError{Code: ExitUsage}
+	}
+	return nil
 }
 
 func routeRun(ctx context.Context, o *routeOptions, ledger *route.Ledger, claude *route.Claude, opencode *route.Opencode, log *slog.Logger, stdout io.Writer) error {
@@ -255,7 +281,7 @@ func routeRun(ctx context.Context, o *routeOptions, ledger *route.Ledger, claude
 		StateDir: o.str["state-dir"], Log: log,
 		Load:    func() ([]*route.Rule, error) { return route.LoadPath(o.str["rules"]) },
 		Changed: watcher.Changed, Reload: reload, Grace: grace, MaxQueue: maxQueue, MaxAgents: maxAgents,
-		DryRun: dry, Plan: stdout, Until: until,
+		Version: buildinfo.Version, DryRun: dry, Plan: stdout, Until: until,
 	}
 	return engine.Run(ctx)
 }

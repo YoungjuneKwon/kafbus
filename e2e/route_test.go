@@ -90,7 +90,21 @@ rules:
 	if second.Run() == nil {
 		t.Error("two routers share one ledger")
 	}
+	status := func() (string, error) {
+		b, err := exec.Command(binaryPath, "route", "status", "--state-dir", filepath.Join(dir, "state")).CombinedOutput()
+		return string(b), err
+	}
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		if s, err := status(); err == nil && strings.Contains(s, "1 handled, 0 failed") && strings.Contains(s, "0 behind") {
+			break
+		} else if time.Now().After(end) {
+			t.Fatalf("status: %v\n%s", err, s)
+		}
+	}
 	stop()
+	if s, err := status(); err == nil || !strings.HasPrefix(s, "stopped") {
+		t.Errorf("status after the stop: %v\n%s", err, s)
+	}
 	send(topic, "m2") // sent while the router is down
 	stop = start()
 	waitFor("m1,m2")

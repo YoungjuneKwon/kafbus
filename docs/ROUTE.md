@@ -13,6 +13,7 @@ kafbus route check                                          # validate the rules
 kafbus route sessions                                       # which sessions the rules find now
 kafbus route run --dry-run --start earliest --until-end     # what would have been done
 kafbus route run
+kafbus route status                                         # what it is doing, what failed
 ```
 
 `kafbus route run --help` lists every flag. Each one is also an environment variable
@@ -21,11 +22,20 @@ is a complete rule file.
 
 ## How it works
 
-```
-Kafka --one long poll, all topics--> event loop --> lane A: claude (minutes)
-                                     match rules     lane B: opencode
-                                     track progress  lane C: file, database
-                                          ^--------- results -------'
+```mermaid
+flowchart LR
+    kafka[("Kafka<br/>all topics")]
+    loop["Event loop<br/>match rules, track progress"]
+    a["Lane A<br/>Claude Code, minutes"]
+    b["Lane B<br/>opencode"]
+    c["Lane C<br/>file, database"]
+    ledger[("Ledger")]
+
+    kafka -- "one long poll" --> loop
+    loop <-- "work, result" --> a
+    loop <-- "work, result" --> b
+    loop <-- "work, result" --> c
+    loop <--> ledger
 ```
 
 One loop makes every decision and Go code runs on one thread at a time (`GOMAXPROCS=1`; the
@@ -207,6 +217,10 @@ ExecStart=/usr/local/bin/kafbus route run
 Restart=always
 TimeoutStopSec=60
 ```
+
+`kafbus route status` reads `status.json` in the state directory: messages in progress and since
+when, counters, the last failure, a rejected rule change and the read positions. It exits with `0`
+while the router runs and `1` otherwise, and prints JSON with `--json`.
 
 A stop signal ends receiving, gives running work `--grace` (30s) and stores the position. Two
 routers cannot share one state directory.
