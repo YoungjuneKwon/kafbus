@@ -74,7 +74,7 @@ flowchart TB
     sandbox["Sandboxes"]
     chat["ChatGPT and other<br/>MCP clients"]
     gateway["kafbus gateway"]
-    kafka[("Kafka<br/>kafbus.v1")]
+    kafka[("Kafka")]
     route["kafbus route<br/>rules.yaml"]
     sessions["Claude Code and<br/>opencode sessions"]
     store["Files, SQLite,<br/>PostgreSQL"]
@@ -94,7 +94,7 @@ flowchart TB
 
 ### 4.1 Message Format (GW-MSG)
 
-- **GW-MSG-1**: Messages are JSON and must be compatible with the existing `bridge.py` format.
+- **GW-MSG-1**: Messages are JSON in the format of docs/PROTOCOL.md.
   Fields: `id`, `ts`, `from`, `to` (array), `kind`, `text`, `thread_id`, `reply_to`, `in_reply_to`, `meta`.
 - **GW-MSG-2**: The gateway forces `from` to the endpoint mapped to the requester token. If a client
   sends a different `from`, the request is rejected or the value is ignored.
@@ -183,7 +183,7 @@ flowchart TB
   - `kafbus ack --ids ...` / `kafbus ack --all`
   - `kafbus wait [--timeout 50s]`
 - **KAFBUS-3**: `send --wait` and `wait` have an upper bound and always finish.
-- **KAFBUS-4**: The message format must match the gateway and `bridge.py`.
+- **KAFBUS-4**: The message format must match the gateway.
 - **KAFBUS-5**: Receive positions are remembered by gateway offsets per endpoint. `kafbus` must work
   without local state.
 - **KAFBUS-6**: Support a flow that does not leave the token in a sandbox, e.g. ValetFS one-shot:

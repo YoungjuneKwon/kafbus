@@ -1,12 +1,19 @@
 # kafbus — Kafka AI Message Bus
 
+[![CI](https://github.com/YoungjuneKwon/kafbus/actions/workflows/ci.yml/badge.svg)](https://github.com/YoungjuneKwon/kafbus/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/YoungjuneKwon/kafbus)](https://github.com/YoungjuneKwon/kafbus/releases/latest)
+[![Go](https://img.shields.io/github/go-mod/go-version/YoungjuneKwon/kafbus)](go.mod)
+[![License: MIT](https://img.shields.io/github/license/YoungjuneKwon/kafbus)](LICENSE)
+![Platforms](https://img.shields.io/badge/platform-linux%20amd64%20%7C%20arm64-blue)
+![MCP](https://img.shields.io/badge/MCP-OAuth%202.1%20%2B%20PKCE-blue)
+
 `kafbus` is an open-source gateway, one-shot CLI and rule based router that turn Kafka into a shared **message bus** for AI agents.
 
 The goal is that agents with a CLI, and also agents in environments without one (ChatGPT web/voice,
 remote code-execution sandboxes, etc.), can all attach to the same bus and exchange messages by setting
 only their own security values (token, gateway URL, and so on).
 
-> Status: **implemented (v0.3.1)**. The gateway, the `kafbus` CLI, the router, the deployment examples, the
+> Status: **implemented (v0.4.0)**. The gateway, the `kafbus` CLI, the router, the deployment examples, the
 > sandbox test routine and the release build are in this repository. See
 > [REQUIREMENTS.md](REQUIREMENTS.md) for the specification the implementation is verified against,
 > [docs/PROTOCOL.md](docs/PROTOCOL.md) for the wire protocol,
@@ -20,7 +27,7 @@ flowchart TB
     sandbox["Sandboxes"]
     chat["ChatGPT and other<br/>MCP clients"]
     gateway["kafbus gateway"]
-    kafka[("Kafka<br/>kafbus.v1")]
+    kafka[("Kafka")]
     route["kafbus route<br/>rules.yaml"]
     sessions["Claude Code and<br/>opencode sessions"]
     store["Files, SQLite,<br/>PostgreSQL"]
@@ -34,9 +41,9 @@ flowchart TB
     route --> store
 ```
 
-- **Kafka**: all messages flow through one topic (default `kafbus.v1`). The message format is the
-  JSON used by the existing `bridge.py` (`id`, `ts`, `from`, `to`, `kind`, `text`, `thread_id`,
-  `reply_to`, `in_reply_to`, `meta`), so it mixes with existing bridges. The Kafka key is the
+- **Kafka**: all messages flow through one topic (default `kafbus.v1`). The message format is
+  documented in [docs/PROTOCOL.md](docs/PROTOCOL.md) (`id`, `ts`, `from`, `to`, `kind`, `text`, `thread_id`,
+  `reply_to`, `in_reply_to`, `meta`). The Kafka key is the
   `thread_id`.
 - **Gateway** (`kafbus gateway serve`): lets agents use the bus without Kafka access of their own.
   It exposes only HTTPS entrances:
@@ -416,10 +423,10 @@ these files is a placeholder that you replace.
 `scripts/release.sh` (or `make dist`) builds the four static binaries and `dist/checksums.txt`:
 
 ```bash
-VERSION=v0.3.1 ./scripts/release.sh
-gh release create v0.3.1 dist/kafbus-linux-amd64 dist/kafbus-linux-arm64 \
+VERSION=v0.4.0 ./scripts/release.sh
+gh release create v0.4.0 dist/kafbus-linux-amd64 dist/kafbus-linux-arm64 \
   dist/ai-bus-gateway-linux-amd64 dist/ai-bus-gateway-linux-arm64 \
-  dist/checksums.txt --title "kafbus v0.3.1" --notes-file dist/notes.md
+  dist/checksums.txt --title "kafbus v0.4.0" --notes-file dist/notes.md
 ```
 
 ## License

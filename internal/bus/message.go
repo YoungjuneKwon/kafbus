@@ -1,5 +1,5 @@
 // Package bus defines the message format shared by the gateway, the kafbus CLI
-// and the existing bridge.py bridges, and the Kafka bus abstraction.
+// and the router, and the Kafka bus abstraction.
 package bus
 
 import (
@@ -61,8 +61,7 @@ func (t *Timestamp) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// Message is the wire format of the bus. It is compatible with the JSON format
-// used by bridge.py.
+// Message is the wire format of the bus.
 type Message struct {
 	ID        string         `json:"id"`
 	TS        Timestamp      `json:"ts"`
