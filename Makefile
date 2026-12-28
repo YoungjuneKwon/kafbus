@@ -1,6 +1,6 @@
-# ai-bus gateway and kafbus CLI
+# kafbus: client, gateway and router in one binary
 #
-#   make build          build both binaries for the host platform into bin/
+#   make build          build the binary for the host platform into bin/
 #   make test           run the full test suite (unit + end-to-end with kfake)
 #   make sandbox-test   run the container based sandbox test (skips with 77)
 #   make dist           build the release binaries into dist/ with checksums
@@ -25,8 +25,7 @@ all: build
 build:
 	@mkdir -p $(BIN_DIR)
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/kafbus ./cmd/kafbus
-	CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/ai-bus-gateway ./cmd/ai-bus-gateway
-	@echo "built $(BIN_DIR)/kafbus and $(BIN_DIR)/ai-bus-gateway ($(VERSION))"
+	@echo "built $(BIN_DIR)/kafbus ($(VERSION))"
 
 test:
 	$(GO) test ./...

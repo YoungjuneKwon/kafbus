@@ -70,7 +70,7 @@ compose file).
 ### 1. Build
 
 ```bash
-make build            # bin/kafbus, and bin/ai-bus-gateway for existing deployments
+make build            # bin/kafbus
 make dist             # dist/*-linux-amd64, dist/*-linux-arm64, dist/checksums.txt
 ```
 
@@ -99,7 +99,7 @@ export AIBUS_TOKEN_MAP="./tokens.json"
 ./bin/kafbus gateway serve --listen 127.0.0.1:8080
 ```
 
-`ai-bus-gateway serve` is the same program under its former name. One binary does not mean one
+The client, the gateway and the router share one binary. That does not mean one
 process or one set of rights: run the gateway and the router as separate services, each with its
 own user and credentials.
 
@@ -420,12 +420,11 @@ these files is a placeholder that you replace.
 
 ## Releases
 
-`scripts/release.sh` (or `make dist`) builds the four static binaries and `dist/checksums.txt`:
+`scripts/release.sh` (or `make dist`) builds the static binaries and `dist/checksums.txt`:
 
 ```bash
 VERSION=v0.4.0 ./scripts/release.sh
 gh release create v0.4.0 dist/kafbus-linux-amd64 dist/kafbus-linux-arm64 \
-  dist/ai-bus-gateway-linux-amd64 dist/ai-bus-gateway-linux-arm64 \
   dist/checksums.txt --title "kafbus v0.4.0" --notes-file dist/notes.md
 ```
 

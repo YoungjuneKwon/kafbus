@@ -47,7 +47,7 @@ func NewKafka(cfg KafkaConfig, log *slog.Logger) (*Kafka, error) {
 		return nil, errors.New("kafka: no bootstrap brokers")
 	}
 	if cfg.ClientID == "" {
-		cfg.ClientID = "ai-bus-gateway"
+		cfg.ClientID = "kafbus-gateway"
 	}
 	k := &Kafka{cfg: cfg, log: log}
 	opts, err := k.commonOpts()

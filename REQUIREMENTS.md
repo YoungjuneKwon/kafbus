@@ -49,7 +49,7 @@ Implementation and verification are judged against this document.
 
 ### 3.1 Components
 
-1. **Gateway** (`kafbus gateway serve`, also built as `ai-bus-gateway`)
+1. **Gateway** (`kafbus gateway serve`)
    - REST entrance: `send`, `inbox`, `ack`, `wait`
    - Sandbox prompt page under the hash path
    - MCP entrance: same operations exposed as MCP tools

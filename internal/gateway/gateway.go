@@ -1,5 +1,4 @@
-// Package gateway runs the Kafka AI message bus gateway. It is shared by
-// "kafbus gateway serve" and the ai-bus-gateway binary.
+// Package gateway runs the Kafka AI message bus gateway, "kafbus gateway serve".
 package gateway
 
 import (
@@ -88,7 +87,7 @@ func Run(name string, args []string, stdout, stderr io.Writer) error {
 		TLSCertFile: cfg.KafkaTLSCert,
 		TLSKeyFile:  cfg.KafkaTLSKey,
 		Mechanism:   cfg.KafkaSASLMechanism,
-		ClientID:    "ai-bus-gateway",
+		ClientID:    "kafbus-gateway",
 		Debug:       cfg.LogLevel == "debug",
 	}, logger)
 	if err != nil {
@@ -205,7 +204,7 @@ func newLogger(cfg *config.Config, out io.Writer) *slog.Logger {
 
 // logStartup records the effective configuration with secret values masked.
 func logStartup(logger *slog.Logger, cfg *config.Config, trusted *proxy.List) {
-	logger.Info("starting ai-bus-gateway",
+	logger.Info("starting kafbus gateway",
 		"version", buildinfo.String(),
 		"listen", cfg.Listen,
 		"topic", cfg.Topic,

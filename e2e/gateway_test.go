@@ -19,8 +19,8 @@ import (
 	"github.com/YoungjuneKwon/kafbus/internal/auth"
 )
 
-// TestGatewayCommand runs "kafbus gateway serve" and the former binary name as
-// processes, and checks that an MCP connection survives a restart.
+// TestGatewayCommand runs "kafbus gateway serve" as a process and checks that an
+// MCP connection survives a restart.
 func TestGatewayCommand(t *testing.T) {
 	cluster, err := kfake.NewCluster(kfake.NumBrokers(1), kfake.SeedTopics(1, topic))
 	if err != nil {
@@ -28,10 +28,6 @@ func TestGatewayCommand(t *testing.T) {
 	}
 	defer cluster.Close()
 	dir := t.TempDir()
-	former := filepath.Join(dir, "ai-bus-gateway")
-	if out, err := exec.Command("go", "build", "-o", former, "../cmd/ai-bus-gateway").CombinedOutput(); err != nil {
-		t.Fatalf("%v %s", err, out)
-	}
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -108,7 +104,7 @@ func TestGatewayCommand(t *testing.T) {
 		"redirect_uri": {"https://client.example.com/cb"}, "code": {loc.Query().Get("code")}, "code_verifier": {"verifier"}}))
 	stop()
 
-	stop = start(former, "serve")
+	stop = start(binaryPath, "gateway", "serve")
 	if code := mcp(tok["access_token"].(string)); code != http.StatusOK {
 		t.Errorf("access token after the restart: %d", code)
 	}

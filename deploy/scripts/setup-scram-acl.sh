@@ -14,7 +14,7 @@
 # Environment:
 #   BOOTSTRAP      broker bootstrap address (required)
 #   KAFKA_BIN      directory with kafka-configs.sh / kafka-acls.sh
-#   GATEWAY_USER   SASL user for the gateway (default ai-bus-gateway)
+#   GATEWAY_USER   SASL user for the gateway (default kafbus-gateway)
 #   GATEWAY_PASS   SASL password (required; pass it through the environment,
 #                  never as an argument and never commit it)
 #   TOPIC          topic the gateway uses (default kafbus.v1)
@@ -27,7 +27,7 @@ set -euo pipefail
 
 bootstrap="${BOOTSTRAP:?set BOOTSTRAP}"
 kafka_bin="${KAFKA_BIN:-/opt/kafka/bin}"
-gateway_user="${GATEWAY_USER:-ai-bus-gateway}"
+gateway_user="${GATEWAY_USER:-kafbus-gateway}"
 gateway_pass="${GATEWAY_PASS:?set GATEWAY_PASS (do not pass it on the command line)}"
 topic="${TOPIC:-kafbus.v1}"
 group_prefix="${GROUP_PREFIX:-ai-bus-}"

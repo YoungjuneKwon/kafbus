@@ -563,7 +563,7 @@ Commands:
   inbox      show unacknowledged messages for your endpoint and exit
   ack        acknowledge messages and exit
   wait       wait up to a bounded time for new messages and exit
-  gateway    serve the gateway (resident; also available as ai-bus-gateway)
+  gateway    serve the gateway (resident)
   route      watch the bus and hand messages to AI sessions, files and databases
   version    print the version and exit
   help       print this help and exit

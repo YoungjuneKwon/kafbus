@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sandbox end-to-end test for the ai-bus gateway and kafbus CLI.
+# Sandbox end-to-end test for the kafbus gateway and kafbus CLI.
 #
 # It starts a disposable single-node Kafka (KRaft) container, a real gateway
 # process and the real kafbus binary, then checks the whole round trip:
@@ -109,7 +109,6 @@ chmod 600 "${work}/tokens.json"
 
 log "==> building the binaries"
 CGO_ENABLED=0 go build -o "${work}/kafbus" ./cmd/kafbus
-CGO_ENABLED=0 go build -o "${work}/ai-bus-gateway" ./cmd/ai-bus-gateway
 
 # ------------------------------------------------------------------ broker
 
@@ -144,7 +143,7 @@ AIBUS_TOKEN_MAP="${work}/tokens.json" \
 AIBUS_WAIT_MAX="10s" \
 AIBUS_WAIT_DEFAULT="2s" \
 AIBUS_LOG_LEVEL="info" \
-"${work}/ai-bus-gateway" >"${work}/gateway.log" 2>&1 &
+"${work}/kafbus" gateway serve >"${work}/gateway.log" 2>&1 &
 gateway_pid=$!
 
 base="http://127.0.0.1:${port}"

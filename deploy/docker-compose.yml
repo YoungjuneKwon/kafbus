@@ -1,4 +1,4 @@
-# Local sandbox Kafka for the ai-bus gateway.
+# Local sandbox Kafka for the kafbus gateway.
 #
 # This compose file is a disposable, single-node KRaft cluster on the loopback
 # interface only. It is meant for the sandbox test routine and for trying the

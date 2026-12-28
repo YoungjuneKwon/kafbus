@@ -1,4 +1,4 @@
-# nginx reverse proxy in front of ai-bus-gateway.
+# nginx reverse proxy in front of kafbus-gateway.
 #
 # The gateway itself binds to loopback and speaks plain HTTP; nginx terminates
 # TLS and forwards every request unchanged, so the hash path arrives intact.

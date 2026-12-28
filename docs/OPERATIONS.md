@@ -21,7 +21,7 @@ install -d -m 700 /etc/ai-bus
 
 # 3. Kafka account and ACLs (the password comes from the environment, never a file in git)
 BOOTSTRAP=broker.example.internal:9092 \
-GATEWAY_USER=ai-bus-gateway \
+GATEWAY_USER=kafbus-gateway \
 GATEWAY_PASS="$KAFKA_GATEWAY_PASSWORD" \
 TOPIC=kafbus.v1 ./deploy/scripts/setup-scram-acl.sh
 
@@ -45,7 +45,7 @@ User=ai-bus
 Environment=AIBUS_LISTEN=127.0.0.1:8080
 Environment=AIBUS_URL_HASH_KEY_FILE=/etc/ai-bus/url-hash-key
 Environment=AIBUS_KAFKA_BOOTSTRAP=broker.example.internal:9092
-Environment=AIBUS_KAFKA_USERNAME=ai-bus-gateway
+Environment=AIBUS_KAFKA_USERNAME=kafbus-gateway
 Environment=AIBUS_KAFKA_PASSWORD_FILE=/etc/ai-bus/kafka-password
 Environment=AIBUS_KAFKA_CA=/etc/ai-bus/ca.crt
 Environment=AIBUS_KAFKA_SASL_MECHANISM=SCRAM-SHA-512

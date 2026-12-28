@@ -1,4 +1,4 @@
-// Package server implements the ai-bus gateway HTTP entrance: the hash-key
+// Package server implements the kafbus gateway HTTP entrance: the hash-key
 // routing, the REST API, the sandbox prompt page, the MCP entrance and the
 // self-written OAuth authorization server.
 package server

@@ -51,10 +51,10 @@ cat > client.ext <<EOF
 basicConstraints=CA:FALSE
 keyUsage=digitalSignature,keyEncipherment
 extendedKeyUsage=clientAuth
-subjectAltName=DNS:ai-bus-gateway
+subjectAltName=DNS:kafbus-gateway
 EOF
 openssl req -newkey rsa:2048 -sha256 -nodes -keyout client.key -out client.csr \
-  -subj "/CN=ai-bus-gateway/O=ai-bus" >/dev/null 2>&1
+  -subj "/CN=kafbus-gateway/O=ai-bus" >/dev/null 2>&1
 openssl x509 -req -in client.csr -CA ca.crt -CAkey ca.key -CAcreateserial \
   -days 825 -sha256 -extfile client.ext -out client.crt >/dev/null 2>&1
 

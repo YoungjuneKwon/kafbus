@@ -109,7 +109,7 @@ type Config struct {
 // Load resolves the gateway configuration from args (without the program name)
 // and the environment.
 func Load(prefix string, args []string, lookup LookupFunc, out io.Writer) (*Config, error) {
-	fs := flag.NewFlagSet("ai-bus-gateway", flag.ContinueOnError)
+	fs := flag.NewFlagSet("kafbus-gateway", flag.ContinueOnError)
 	fs.SetOutput(out)
 	r := NewResolver(prefix, fs, Settings, lookup, out)
 	if err := fs.Parse(args); err != nil {

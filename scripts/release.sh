@@ -7,8 +7,6 @@
 # Produces, with CGO disabled, statically linked binaries:
 #   dist/kafbus-linux-amd64
 #   dist/kafbus-linux-arm64
-#   dist/ai-bus-gateway-linux-amd64
-#   dist/ai-bus-gateway-linux-arm64
 #   dist/checksums.txt              SHA-256 of every file above
 #
 # Creating the GitHub release is a separate, deliberate step:
@@ -41,7 +39,6 @@ build() {
 
 for arch in amd64 arm64; do
   build kafbus cmd/kafbus "${arch}"
-  build ai-bus-gateway cmd/ai-bus-gateway "${arch}"
 done
 
 echo "==> checksums"
@@ -62,8 +59,6 @@ Kafka AI message bus: gateway, one-shot client and message router (\`kafbus rout
 |---|---|
 | \`kafbus-linux-amd64\` | client, gateway and router, linux amd64 |
 | \`kafbus-linux-arm64\` | client, gateway and router, linux arm64 |
-| \`ai-bus-gateway-linux-amd64\` | gateway under its former name, linux amd64 |
-| \`ai-bus-gateway-linux-arm64\` | gateway under its former name, linux arm64 |
 
 Verify a download with \`sha256sum -c checksums.txt\`.
 
@@ -89,5 +84,4 @@ ls -lh "${dist}"
 echo
 echo "publish with:"
 echo "  gh release create ${version} ${dist}/kafbus-linux-amd64 ${dist}/kafbus-linux-arm64 \\"
-echo "      ${dist}/ai-bus-gateway-linux-amd64 ${dist}/ai-bus-gateway-linux-arm64 \\"
 echo "      ${dist}/checksums.txt --title \"kafbus ${version}\" --notes-file ${dist}/notes.md"
